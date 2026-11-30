@@ -70,16 +70,19 @@ Go applications of `core-guidelines`, plus Go-only rules. Every rule has a Do an
 A small `check` package, gated by a `debug` build tag:
 
 - `check.Pre(ok bool, what string)` and `check.Post(ok bool, what string)` panic with the component and method name when `ok` is false in debug builds. The argument is evaluated in every build, so pass only a comparison or two.
-- `const check.Slow` is true only with the tag. Anything that iterates, allocates, calls a method or does I/O goes inside `if check.Slow { ... }`; without the tag the compiler deletes the block ([examples](references/examples.md#slow-checks)).
-- A callback form (`check.PreFn(func() bool, what)`) is also free in release builds once inlined, and keeps working if checks are also enabled from `testing.Testing()`; prefer it for a single expensive condition, and `if check.Slow` for several asserts sharing one computation.
-- An unexported helper that relies on its caller's lock checks it with `TryLock` inside `check.Slow`.
+- `check.Slow(fn func())` runs `fn` only with the tag; without it `Slow` is empty and inlines away, callback and all. Anything that iterates, allocates, calls a method or does I/O goes inside `check.Slow(func() { ... })`. It is a function, not a constant, so a slow check reads as a separate block and cannot be mistaken for, or mixed with, the logic around it ([examples](references/examples.md#slow-checks)).
+- An expensive condition, alone or several sharing one computation, is a `check.Pre`/`check.Post` inside `check.Slow`: one form for every slow check.
 - Slow checks never change state: release builds skip them.
+- A helper that relies on its caller's lock: first, split the guarded fields into a state type reachable only inside a critical-section method, so the lock is a type fact. Where that does not fit, assert `check.Held(&mu)` and name the intended acquisition site in a comment on that line (`// acquired in Deliver or Timeout`), not in the call ([examples](references/examples.md#lock-held-checks)).
+- `check.Held` is deliberately weak: a plain `sync.Mutex` has no owner, so it can only prove that some goroutine holds the lock (on an `RWMutex`, a read or a write hold), never that the caller does. For the same reason there is no `NotHeld` or read-hold variant: a failed `TryLock` cannot tell "I hold it" from "another goroutine holds it", so those would fire on correct code. "Must not hold" stays a comment, enforced by the lock order and by review or a model.
 - Tests, the race job and test environments build with the tag; release builds do not.
 
 ## Observability ([examples](references/examples.md#traces))
 
-- `runtime/trace`: a task per logical operation crossing goroutines, a region per stage, a region around each non-leaf lock acquisition, `trace.Log` for the job kind at shared resources.
+- `runtime/trace`: a task per logical operation crossing goroutines, a region per stage, a region around each non-leaf lock acquisition, `trace.Log` for the job kind at shared resources. A task is the span of one operation: pass its context to every goroutine that works on it, so the trace groups their regions under it.
 - Task and region names are constants in one package. End regions with `defer` or `trace.WithRegion` so an early return cannot leave one open.
+- A region starts and ends on the same goroutine; work handed to another goroutine gets its own region there, under the same task's context.
+- No task per item inside a hot loop: one task per operation (a block chunk, a request), regions for its stages. No region around a leaf lock or a cheap step; it only adds noise.
 
 ## Comments ([examples](references/examples.md#comments))
 

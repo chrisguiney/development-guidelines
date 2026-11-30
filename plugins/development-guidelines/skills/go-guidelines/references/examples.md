@@ -623,14 +623,35 @@ func (w *Worker) Start() {
 
 ## Assertions
 
-The package:
+The package: two files selected by the build tag, so release builds carry no check code.
 
 ```go
 //go:build debug
 
 package check
 
-const tagged = true
+// Slow runs fn: checks that cost more than a comparison.
+func Slow(fn func()) { fn() }
+
+// Held panics when nobody holds l. It cannot tell who holds it.
+func Held(l Locker) {
+	if l.TryLock() {
+		l.Unlock()
+		panic(caller() + ": lock not held")
+	}
+}
+```
+
+```go
+//go:build !debug
+
+package check
+
+// Slow does nothing without the debug tag; the call and its callback inline away.
+func Slow(func()) {}
+
+// Held does nothing without the debug tag.
+func Held(Locker) {}
 ```
 
 ```go
@@ -642,8 +663,11 @@ func Pre(ok bool, what string)
 // Post panics when the method broke its own contract.
 func Post(ok bool, what string)
 
-// Slow is constant false without the build tag, so guarded blocks are removed.
-const Slow = tagged
+// Locker is a sync.Mutex or sync.RWMutex.
+type Locker interface {
+	TryLock() bool
+	Unlock()
+}
 ```
 
 Do:
@@ -665,29 +689,29 @@ func (s *Store) Put(e Entry) { ... }
 
 ## Slow checks
 
-Do:
+Do: everything that scans, allocates or calls a method sits inside the callback, visibly apart from the logic.
 
 ```go
-// insert requires s.mu held.
 func (s *Store) insert(e Entry) {
-	if check.Slow {
-		if s.mu.TryLock() {
-			s.mu.Unlock()
-			check.Pre(false, "Store.insert: s.mu held")
-		}
-	}
-
 	s.order = append(s.order, e.Key)
 	s.entries[e.Key] = e
 
-	if check.Slow {
+	check.Slow(func() {
 		check.Post(len(s.order) == len(s.entries), "Store.insert: index matches map")
 		check.Post(sort.StringsAreSorted(s.order), "Store.insert: order sorted")
-	}
+	})
 }
 ```
 
-Don't: the scan runs in every release build, because the argument is evaluated before `Post` is called. Measured on Go 1.27: 239 ns per call for a 1,000-item slice, against 1.6 ns for the guarded or callback form.
+Do: one expensive condition on its own takes the same form.
+
+```go
+check.Slow(func() {
+	check.Pre(validChain(blocks), "Loop.apply: blocks link up")
+})
+```
+
+Don't: the scan runs in every release build, because the argument is evaluated before `Post` is called. Measured on Go 1.27: 239 ns per call for a 1,000-item slice, against 1.6 ns for the callback form.
 
 ```go
 func (s *Store) insert(e Entry) {
@@ -696,18 +720,107 @@ func (s *Store) insert(e Entry) {
 }
 ```
 
-Don't: a slow check that changes state. Release builds skip the block, so they behave differently.
+Don't: a slow check that changes state. Release builds skip the callback, so they behave differently.
 
 ```go
-if check.Slow {
+check.Slow(func() {
 	s.cache = rebuild(s.entries) // side effect
 	check.Post(s.cache.Valid(), "cache valid")
+})
+```
+
+Don't: logic inside the slow block. A constant flag (`if check.Slow { ... }`) invites this; the callback form makes it stand out, but it is still wrong.
+
+```go
+check.Slow(func() {
+	if len(s.order) > s.max {
+		s.order = s.order[1:] // trims only in debug builds
+	}
+})
+```
+
+## Lock-held checks
+
+Do: make the lock a type fact. The guarded fields live in a state type that only the critical-section method hands out, so a helper that needs the lock takes that type and cannot be called without it.
+
+```go
+type Queue struct {
+	mu sync.Mutex // protects st
+	st queueState
+}
+
+type queueState struct {
+	pending []Request
+	byID    map[ID]int
+}
+
+// with runs fn with the queue locked.
+func (q *Queue) with(fn func(*queueState)) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	fn(&q.st)
+}
+
+func (q *Queue) Deliver(id ID) {
+	q.with(func(st *queueState) { st.remove(id) })
+}
+
+// remove can only run inside with.
+func (st *queueState) remove(id ID) { ... }
+```
+
+Do: where the lock pattern does not split cleanly (several locks, a lock held across a call into another type), assert the hold and say where it was taken in a comment.
+
+```go
+// requeue moves r to the back of the pending list.
+func (q *Queue) requeue(r Request) {
+	check.Held(&q.mu) // acquired in Deliver or Timeout
+	q.pending = append(q.pending, r)
+}
+```
+
+Don't: a bare `TryLock` in a slow block. The intent is hidden, the unlock is easy to forget, and the reader cannot tell which acquisition the helper depends on.
+
+```go
+check.Slow(func() {
+	if q.mu.TryLock() {
+		q.mu.Unlock()
+		panic("requeue: lock not held")
+	}
+})
+```
+
+Don't: put the call site in the assertion. Names in strings drift as code is renamed; a comment says the same without pretending to be checked.
+
+```go
+check.Held(&q.mu, "Queue.Deliver", "Queue.Timeout")
+```
+
+Don't: a "not held" check built on `TryLock`. When another goroutine legitimately holds the lock, `TryLock` fails and the check fires on correct code.
+
+```go
+// notHeld is wrong: it panics whenever any other goroutine is inside a critical section.
+func notHeld(m *sync.Mutex) {
+	if !m.TryLock() {
+		panic("lock held")
+	}
+	m.Unlock()
+}
+```
+
+Don't: `check.Held` in a helper that is also reached without the lock on a legal path, such as construction or single-threaded start-up. The check then fires in debug builds on correct code; either take the lock there too or split the helper.
+
+```go
+func New() *Queue {
+	q := &Queue{}
+	q.requeue(seed) // requeue asserts check.Held(&q.mu): fires here
+	return q
 }
 ```
 
 ## Traces
 
-Do:
+Do: one task per operation, a region per stage, a region around each non-leaf lock wait, `trace.Log` for the job kind at a shared resource; names are constants.
 
 ```go
 func (l *Loop) applyChunk(ctx context.Context, c chunk) error {
@@ -720,8 +833,22 @@ func (l *Loop) applyChunk(ctx context.Context, c chunk) error {
 	w := l.writer.Acquire(ctx)
 	r.End()
 	defer w.Release()
-	trace.Log(ctx, "job", "apply_chunk")
+	trace.Log(ctx, tracing.LogJob, "apply_chunk")
 	return w.Commit(ctx, c.delta())
+}
+```
+
+Do: work that crosses goroutines stays in one task. The task's context goes with the work; each goroutine opens its own regions under it.
+
+```go
+func (l *Loop) prefetch(ctx context.Context, keys []Key) <-chan Utxos {
+	out := make(chan Utxos, 1)
+	go func() {
+		defer close(out)
+		defer trace.StartRegion(ctx, tracing.RegionPrefetch).End()
+		out <- l.store.Read(ctx, keys)
+	}()
+	return out
 }
 ```
 
@@ -733,6 +860,36 @@ if err := c.validate(); err != nil {
 	return err // region never ended
 }
 r.End()
+```
+
+Don't: a region that starts on one goroutine and ends on another. Regions are per goroutine; the trace tool rejects or misattributes it.
+
+```go
+r := trace.StartRegion(ctx, tracing.RegionDelivery)
+go func() {
+	deliver(batch)
+	r.End() // wrong goroutine
+}()
+```
+
+Don't: drop the task's context when handing off work. `context.Background()` detaches the goroutine's regions from the operation, so the trace no longer shows what it was part of.
+
+```go
+go func() {
+	defer trace.StartRegion(context.Background(), tracing.RegionPrefetch).End()
+	out <- l.store.Read(ctx, keys)
+}()
+```
+
+Don't: a task per item in a hot loop, or a region around a leaf lock. Each adds an event per call: noise in the trace and cost on the hot path.
+
+```go
+for _, tx := range block.Txs {
+	ctx, task := trace.NewTask(ctx, "tx") // one task per transaction
+	trace.WithRegion(ctx, "utxo lock", func() { s.mu.Lock() })
+	// ...
+	task.End()
+}
 ```
 
 ## Comments
