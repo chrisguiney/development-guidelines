@@ -1,6 +1,6 @@
 ---
 name: core-guidelines
-description: Language-neutral development rules for writing, refactoring or reviewing code in any language - scope of a change, refactor steps, design inputs, layout, naming, size caps, dependencies, pure computation vs I/O, state machines and effects, errors, logging, secrets, untrusted input, locks, waits and grants, lifecycle and shutdown, assertions, metrics, comments, specifications, tests. Use before writing or reviewing code; then load the language skill (for example go-guidelines) for its specifics and examples.
+description: Language-neutral development rules for writing, refactoring or reviewing code in any language - scope of a change, refactor steps, design inputs, layout, naming, size caps, dependencies, pure computation vs I/O, design patterns (state machines and effects, handles, ports and adapters, snapshots, generations, outbox), errors, logging, secrets, untrusted input, locks, waits and grants, lifecycle and shutdown, assertions, metrics, comments, specifications, tests. Use before writing or reviewing code; then load the language skill (for example go-guidelines) for its specifics and examples.
 ---
 
 # Core development guidelines
@@ -83,7 +83,7 @@ Reduce depth with guard clauses and early return; turn a long loop body into a m
 - Low coupling, high cohesion: each component has one obvious responsibility and reaches others only through narrow interfaces declared by the consumer.
 - A type's fields are all exported (plain data, no behaviour) or all unexported (behaviour through methods), never mixed.
 - Dependencies form a DAG. An injected implementation is never the caller, a pointer to it, or a closure over its state; results flow up as return values.
-- **No circular pointers** (enforce). No value reaches itself by following pointers: no parent holding a child that points back, no two values pointing at each other. A child that needs its owner's state gets it as an argument from the owner's method. A short-lived handle may point at the value that issued it, as long as that value keeps no pointer to the handle.
+- **No circular pointers** (enforce). No value reaches itself by following pointers: no parent holding a child that points back, no two values pointing at each other. A child that needs its owner's state gets it as an argument from the owner's method. A handle may point at the value that issued it: that is a cycle only if the issuer, or a machine it owns, also keeps a pointer to the handle.
 - **Pure computation is apart from I/O.** A function either computes or does I/O, not both. Pure functions take values and return values (no database, network, clock, file or global state) and are tested with tables of inputs and outputs. The I/O around them stays thin: read, compute, write.
 - Where an upstream or reference implementation has the same boundary, take it, and name the upstream file so the two can be read side by side.
 
@@ -106,17 +106,24 @@ Everything from outside the process is hostile until validated: requests, peers,
 4. SQL always uses query parameters, never string building. Identifiers that cannot be parameters come from a fixed allowlist.
 5. No shell: run commands with an argument vector. Confine user-named paths to a root. Render HTML with an escaping template engine.
 
-## State machines ([pattern](references/state-machines.md))
+## Design patterns ([catalogue](references/patterns.md))
 
-A stateful subsystem that serves concurrent callers splits into side-effect-free machines and one thin shell that does the I/O.
+Reach for a recognised pattern when the problem is the one it solves, and name it in the package documentation. The ones in use, each detailed in the catalogue:
 
-- One shell per subsystem, holding one leaf lock over one coordinator machine. Every input: lock, call one machine method, unlock, perform the returned effects.
-- Machines take no lock, read no clock, start nothing and do no I/O; time is an argument.
-- Split machines by independent sets of state; the rules that join two sets live in the coordinator.
-- An exclusion that spans I/O is machine state (a turn, a permit, a pin), never the shell lock.
-- Every obligation is a handle returned by a `Start` method and closed by `End`. A failed `Start` returns no handle. Holding the handle is the proof: no `...Locked` functions, no re-entrant `Start`.
-- No callbacks run inside the shell. `apply` only steps the machine; one evaluation switch handles every effect.
-- Each effect has one class (idempotent, versioned, acknowledged, notify-only) or becomes state.
+1. **Functional core, imperative shell**: side-effect-free machines return effects as data; one thin shell with one leaf lock steps them and performs the effects. One evaluation switch handles every effect; each effect has one class (idempotent, versioned, acknowledged, notify-only) or becomes state.
+2. **Handles**: an obligation that outlives a call is a value from `Start`, closed by `End`; holding it is the proof. A handle may point at its issuer; the issuer and its machines never point at the handle.
+3. **Turns, permits and pins**: exclusions as machine state, granted FIFO, never the shell lock.
+4. **Ports and adapters**: consumer-declared interfaces, injected through the constructor, forming a DAG.
+5. **Sealed unions**: a closed set of variants consumed by an exhaustive switch.
+6. **Strategy by descriptor**: one descriptor per variant, chosen at construction, instead of switches in logic.
+7. **Snapshot publication**: readers read an immutable published snapshot and recheck its version at use.
+8. **Generations**: optimistic concurrency; work revalidates the generation it started under.
+9. **Broadcast wake**: one shared change signal, swapped under the lock and fired after it.
+10. **Transactional outbox**: post-commit steps recorded with the change, run in order, idempotent.
+11. **Publish and subscribe**: publish after unlock; every subscription states its full policy.
+12. **Single owner**: each loop has one owner; others enqueue on it; a caller-paced loop is a pull method.
+13. **Lock hierarchy**: ranked locks acquired in ascending order, checked as data.
+14. **Reference model**: behaviour stated once in a model and checked against the code by property tests and trace replay.
 
 ## Concurrency ([details](references/concurrency.md))
 

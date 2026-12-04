@@ -1,0 +1,131 @@
+# Design patterns
+
+Detail for the "Design patterns" section of [SKILL.md](../SKILL.md). Each entry names the recognised pattern, the problem it solves here, and the rules that keep it honest. Language skills carry the examples.
+
+Use a pattern because the problem in front of you is the one it solves, and name it in the package documentation when you do, so a reader knows what shape to expect.
+
+## 1. Functional core, imperative shell (state machines)
+
+Also known as sans-I/O design. Suits a subsystem whose state many callers change concurrently and whose correctness depends on the order of those changes.
+
+### Shape
+
+1. **One shell per subsystem, one leaf lock, one coordinator.** Every input: lock, call one coordinator method, unlock, perform the returned effects. Nothing slow runs under the lock, and the lock covers one input.
+2. **Machines are side-effect free.** A machine takes no lock, reads no clock, starts nothing, does no I/O and does not log. Time arrives as an argument. It owns its state privately; nothing it holds is reachable from outside.
+3. **Split by independent sets of state.** Two sets joined by a couple of rules are two machines, and the rules live in the coordinator. Children never know their parent or siblings; the parent applies its children's effects.
+4. **Views.** Each machine exposes a view: a plain-data copy of what readers and cross-machine invariants need, comparable for equality. The coordinator's view composes its children's.
+5. **Cross-goroutine state inside an otherwise confined component** gets its own small shell; the rest stays a value owned by its goroutine.
+
+### Effects (the command pattern)
+
+A machine returns what should happen as data; the shell does it.
+
+- `apply` only steps the machine. One evaluation switch handles every effect, exhaustively, so a new effect cannot go unhandled. A group of related effects may be handled by small helper methods, but there is only one switch over the effect type.
+- Each effect has exactly one class across steps:
+    - **idempotent**: performing it twice, or out of order, changes nothing;
+    - **versioned**: it carries a version and the receiver drops a stale one;
+    - **acknowledged**: one is outstanding at a time, and the machine emits the next only after the result comes back as an input;
+    - **notify-only**: it carries no data, and the receiver reads the view.
+
+  An effect that fits none becomes state.
+- The machine carries the step; the payload stays in the shell, keyed by the step, until a component owns it.
+- Order that came from registration or from control flow becomes recorded order, checked by a grammar rather than a fixed list. Before replacing registrations with recorded steps, check whether anything registers while the list is being drained.
+- No callbacks run inside the shell. Methods take values, not closures over the caller's state.
+
+### Tests
+
+- Per machine: a table test of each input from each relevant state, a property-based state-machine test against a small reference model, and a fuzz target that decodes bytes into input sequences.
+- Coordinator: a property test with an adversarial effect scheduler that performs pending effects in any order their classes allow and feeds results back as inputs; replay of model traces where a model exists.
+- Shell: effects applied, the lock never held while performing, close joins everything.
+
+## 2. Handles (scope guards)
+
+An obligation that outlives one call, such as an exclusion, a pin or a reservation, is a value the caller holds and ends.
+
+- Every obligation is a handle returned by a `Start` method and closed by `End`. A failed `Start` returns no handle, so there is nothing to forget to close.
+- Holding the handle is the proof. A function that needs the exclusion takes the handle as a parameter: no `...Locked` functions, no held flags, no re-entrant `Start`.
+- A handle may point at the shell that issued it. That is not a cycle: neither the shell nor its machines keep a pointer to the handle. They track the obligation by an identifier (a ticket) in machine state.
+- An exclusion that spans I/O is machine state (a turn, a permit, a pin), never the shell lock. The shell may unlock before it performs effects; it never gives up the exclusion before the last acknowledged step.
+- Dropped handles are found by an idle check at test cleanup and a static rule that every `Start` has an `End` on every path.
+
+## 3. Turns, permits and pins
+
+The exclusions a machine hands out, named for what they are:
+
+- **Turn** (a ticket lock): one holder at a time, granted in arrival order. Grants are FIFO: deterministic, modelable, no starvation question.
+- **Permit** (a counting semaphore): up to N holders.
+- **Pin** (a reference count on a version): readers keep a version alive; a writer waits for, or refuses, pinned versions.
+- A wake admits every consecutive queued request it frees, not only the head. A release never waits.
+- Request two exclusions in sequence, in a documented order, never both at once.
+- A nested exclusion names its parent by identity (its ticket), not by kind.
+- A cancel that races a grant: the grant wins and the handle is returned. Say so in the doc comment.
+
+## 4. Ports and adapters with constructor injection
+
+Also known as hexagonal architecture. A component declares, in its own package, the small interfaces (ports) it needs, and receives implementations (adapters) through its constructor.
+
+- Each port has 1 to 3 methods and one purpose, named for the role.
+- Dependencies are complete when the constructor returns: no setters, no late binding.
+- At most about 7 dependencies per component; more means it does two jobs.
+- Dependencies form a DAG. An adapter is never the caller, a pointer to it, or a closure over its state.
+- Time, randomness, storage and the network are ports, so tests inject fakes.
+
+## 5. Sealed unions (algebraic data types)
+
+A closed set of variants (effects, events, results) is one interface with an unexported marker method and one type per variant, consumed by an exhaustive switch the linter checks. Prefer it to a struct with a kind field and optional members, which lets invalid combinations exist.
+
+## 6. Strategy by descriptor
+
+A variant (a protocol version, an era, a backend) that changes behaviour in many places becomes one descriptor value per variant: a struct of data and function fields, chosen once at construction. No `switch` on the variant inside logic.
+
+## 7. Snapshot publication (read-copy-update)
+
+Readers that must not wait for a writer read an immutable published snapshot. The writer builds the next snapshot, publishes it in one step, and never changes a published one.
+
+- A reader that acts on a snapshot rechecks that its version still stands at the point of use, under the owner's exclusion if the action must be atomic with the check.
+- Publish after the change commits, never before.
+
+## 8. Generations (optimistic concurrency)
+
+A counter that changes on every invalidating event. Work that started under one generation is checked against the current one before it takes effect.
+
+- A release around I/O is two operations: the first reads what the I/O needs plus the generation; the second revalidates the generation and applies or discards the result.
+- A generation is owned by whoever bumps it. Before making one part of a machine's state, find every bump.
+
+## 9. Broadcast wake (a change signal)
+
+Waiters wait on one shared change signal instead of a channel each. After the input that changed the state, the owner swaps in a fresh signal, then fires the old one once the lock is released. A waiter rechecks its condition and takes the current signal in one hold, so a change between the two cannot be lost.
+
+## 10. Transactional outbox (post-commit steps)
+
+Side effects that must follow a durable change, such as events, cache updates or deletes, are recorded with the change and run after the commit, in recorded order. An interrupted run is completed from the record on restart.
+
+- Record the intent before the first irreversible step; clear it after the last.
+- The steps after commit are idempotent, because recovery may run one again.
+
+## 11. Publish and subscribe
+
+Components that react to another's changes subscribe to events rather than being called directly.
+
+- Publish after the lock is released, never under it.
+- Each subscription states its policy when its buffer is full: block, drop, or coalesce.
+- An event carries what happened, not instructions for the receiver.
+
+## 12. Single owner (active object)
+
+Each background loop has one owner that starts it, stops it and joins it. Other components hand it work by enqueueing on the owner, never by starting goroutines of their own.
+
+- The enqueue never blocks while the caller holds an exclusion the owner's loop needs.
+- A loop whose pace the caller sets is a blocking pull method (`Next(ctx)`), an iterator the caller drives, instead of a goroutine.
+
+## 13. Lock hierarchy
+
+Every lock has a rank, and every code path acquires in ascending rank. The rank list is data: a table test checks every program against it, and a debug check runs at each acquire. Leaf locks call nothing outside their type. Only the owning type takes its lock.
+
+## 14. Reference model (model-based testing)
+
+The behaviour that matters is stated once in a small model, either a formal specification or a reference implementation in the test, and the real code is checked against it.
+
+- Property tests drive random input sequences through both and compare after every step.
+- Traces exported from a formal model are replayed against the code; every divergence gets a ruling: the model learns the code, the code is fixed, or the defect is kept and pinned.
+- The model observes only what the code can observe.

@@ -19,7 +19,7 @@ Go applications of `core-guidelines`, plus Go-only rules. Every rule has a Do an
 
 - Guard clauses keep the happy path at one level.
 - Mode flags and option structs become two types behind one small interface, chosen at construction.
-- A `switch` on a variant (version, era, backend) inside logic becomes a descriptor per variant with function fields.
+- A `switch` on a variant inside logic becomes a descriptor per variant (see Design patterns).
 - No function returns three or more results; return a struct ([examples](references/examples.md#results)).
 
 ## Layout ([examples](references/examples.md#layout))
@@ -87,12 +87,16 @@ A component has one of three forms, chosen by what it owns:
 - No `Start` or `Run` after `New`: a constructed value is ready to use.
 - No `Seal`, `Stop` or `Shutdown` beside `Close`: one call to manage. The top-level `Close` computes one deadline with `context.WithTimeout` and passes that context to every component's `Close`, producers first, timers and drivers last.
 
-## State machines ([examples](references/examples.md#effects))
+## Design patterns ([examples](references/examples.md#effects))
 
-- A machine's effects are a sealed union: an interface annotated `//sumtype:decl` with an unexported marker method, one struct per effect, each documenting its class. The `gochecksumtype` linter then rejects a non-exhaustive switch.
-- The shell handles every effect in one exhaustive type switch.
-- `View()` returns a value type with an `Equal(View) bool` method, which `go-cmp` uses.
-- A handle is a small value with a pointer to the shell that issued it and an `End()` method; the shell keeps no pointer to its handles, so there is no cycle. A function that needs the exclusion takes the handle as a parameter ([examples](references/examples.md#handles)).
+Go forms of the patterns in `core-guidelines` (catalogue: its `references/patterns.md`).
+
+- **Functional core, imperative shell**: a machine's effects are a sealed union, an interface annotated `//sumtype:decl` with an unexported marker method, one struct per effect, each documenting its class. The `gochecksumtype` linter then rejects a non-exhaustive switch. The shell handles every effect in one exhaustive type switch. `View()` returns a value type with an `Equal(View) bool` method, which `go-cmp` uses.
+- **Handles**: a small value with a pointer to the shell that issued it and an `End()` method. Neither the shell nor its machines keep a pointer to the handle; they track it by ticket, so there is no cycle. A function that needs the exclusion takes the handle as a parameter ([examples](references/examples.md#handles)).
+- **Ports and adapters**: interfaces declared in the consuming package, passed to `New`; no exported setters.
+- **Strategy by descriptor**: a `switch` on a variant (version, era, backend) inside logic becomes a descriptor struct per variant with function fields.
+- **Broadcast wake**: one `chan struct{}` field replaced under the lock and closed after `Unlock`; a waiter reads its condition and the channel in one locked method, then selects on it with `ctx.Done()`.
+- **Single owner**: a pull method `Next(ctx context.Context) (T, error)` where the caller paces the loop.
 
 ## Time ([examples](references/examples.md#clock))
 
