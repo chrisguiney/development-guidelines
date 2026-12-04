@@ -64,6 +64,8 @@ Go applications of `core-guidelines`, plus Go-only rules. Every rule has a Do an
 
 ## Concurrency ([examples](references/examples.md#locks))
 
+- Only methods of the type that declares a mutex call `Lock`, `Unlock`, `RLock`, `RUnlock` or `TryLock` on it; `other.mu.Lock()` from another type's method is never allowed, in the same package or not (enforce). The owner offers a private method that takes the lock and does the operation ([examples](references/examples.md#lock-ownership)).
+- No circular pointers: no struct reaches itself through pointer, map, slice or interface fields; a child gets its owner's state as an argument, not a back-pointer (enforce) ([examples](references/examples.md#lock-ownership)).
 - `sync.Mutex` is an unexported field declared directly above the fields it protects, with `// protects a, b, c`. Exported methods take their own locks; no `...Locked` methods or "caller must hold" docs in the public API.
 - A leaf mutex is a plain `sync.Mutex` commented `// leaf: protects a, b`. Non-leaf locks get a trace region around their acquisition (see Observability).
 - No `sync/atomic` in a type whose lock would do ([examples](references/examples.md#atomics)).
@@ -90,7 +92,7 @@ A component has one of three forms, chosen by what it owns:
 - A machine's effects are a sealed union: an interface annotated `//sumtype:decl` with an unexported marker method, one struct per effect, each documenting its class. The `gochecksumtype` linter then rejects a non-exhaustive switch.
 - The shell handles every effect in one exhaustive type switch.
 - `View()` returns a value type with an `Equal(View) bool` method, which `go-cmp` uses.
-- A handle is a small value with a back-pointer to its shell and an `End()` method. A function that needs the exclusion takes the handle as a parameter ([examples](references/examples.md#handles)).
+- A handle is a small value with a pointer to the shell that issued it and an `End()` method; the shell keeps no pointer to its handles, so there is no cycle. A function that needs the exclusion takes the handle as a parameter ([examples](references/examples.md#handles)).
 
 ## Time ([examples](references/examples.md#clock))
 

@@ -779,6 +779,47 @@ type Store struct {
 func (s *Store) GetLocked(key string) Entry
 ```
 
+## Lock ownership
+
+Do: the owner's lock guards plain data, and the owner's private methods take it. The child holds no pointer back.
+
+```go
+// line is one connection's send order. Pool.mu guards it.
+type line struct {
+	// next is the lowest number whose call has not returned.
+	next uint64
+}
+
+type Pool struct {
+	mu    sync.Mutex // protects lines
+	lines map[ConnID]*line
+}
+
+// turn reports whether call n on id may be made now.
+func (p *Pool) turn(id ConnID, n uint64) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	return p.lines[id].next == n
+}
+```
+
+Don't: a child that points back at its owner and takes the owner's lock. The pointers form a cycle, and a type that does not own the mutex locks it.
+
+```go
+type line struct {
+	pool *Pool // back-pointer: Pool -> lines -> line -> Pool
+	next uint64
+}
+
+func (l *line) turn(n uint64) bool {
+	l.pool.mu.Lock() // another type's lock
+	defer l.pool.mu.Unlock()
+
+	return l.next == n
+}
+```
+
 ## Lock scope
 
 Do: one `Lock` and `defer Unlock` per function; a release around I/O is two locked methods with the I/O between them.

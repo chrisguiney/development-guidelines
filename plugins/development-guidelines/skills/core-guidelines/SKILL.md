@@ -83,6 +83,7 @@ Reduce depth with guard clauses and early return; turn a long loop body into a m
 - Low coupling, high cohesion: each component has one obvious responsibility and reaches others only through narrow interfaces declared by the consumer.
 - A type's fields are all exported (plain data, no behaviour) or all unexported (behaviour through methods), never mixed.
 - Dependencies form a DAG. An injected implementation is never the caller, a pointer to it, or a closure over its state; results flow up as return values.
+- **No circular pointers** (enforce). No value reaches itself by following pointers: no parent holding a child that points back, no two values pointing at each other. A child that needs its owner's state gets it as an argument from the owner's method. A short-lived handle may point at the value that issued it, as long as that value keeps no pointer to the handle.
 - **Pure computation is apart from I/O.** A function either computes or does I/O, not both. Pure functions take values and return values (no database, network, clock, file or global state) and are tested with tables of inputs and outputs. The I/O around them stays thin: read, compute, write.
 - Where an upstream or reference implementation has the same boundary, take it, and name the upstream file so the two can be read side by side.
 
@@ -121,6 +122,7 @@ A stateful subsystem that serves concurrent callers splits into side-effect-free
 
 - **Locking is encapsulated.** A lock is never part of a public interface: callers never lock, and nothing exported asks them to.
 - Each lock is a private field of the type whose fields it protects, declared next to them with `// protects a, b, c` (enforce).
+- **Only the owning type takes its lock** (enforce). A method of one type never locks another type's mutex, even in the same package. If it needs an operation done under that lock, the owner provides a private method that takes the lock and does it. Two types never share one lock.
 - Write down the lock order, outermost first, and pin it as data: one rank list, a table test that every program acquires in ascending rank, a debug check at each acquire. Leaf locks never wrap a call out of their type.
 - Never hold a lock across an event publish, a blocking send, a network call or a wait for a shared resource.
 - No atomics where the lock already taken would do.
@@ -194,7 +196,7 @@ A unit test package stays under 60 seconds and 2 GiB under the race detector.
 - [ ] Machines free of locks, clocks, goroutines and I/O; exclusions over I/O are handles; every effect classed and handled in one switch
 - [ ] I/O reports errors, wrapped with context; no secrets in errors or logs; structured logs with readable units
 - [ ] Input validated at the boundary, reads bounded, SQL parameterized, no shell
-- [ ] No lock in a public API; locks documented and ranked; none held across blocking work; no atomics beside a lock
+- [ ] No lock in a public API; each lock taken only by its own type; no circular pointers; locks documented and ranked; none held across blocking work; no atomics beside a lock
 - [ ] Every background task owned, cancellable and joined; one of the three lifecycle forms; one close call, one deadline; every sleep interruptible
 - [ ] Checks relate state, hold in every legal state and have a mutation that they catch; no metric renamed or removed
 - [ ] Unit tests through constructors, time injected, no sleeps, leak-checked, machines fuzzed, sockets on port 0
