@@ -137,6 +137,32 @@ func (p *Processor) step(b Block) error {
 }
 ```
 
+## Results
+
+Do: a result with several parts is a named struct.
+
+```go
+// Claim is the outcome of one claim on the queue.
+type Claim struct {
+	// Job is the claimed job.
+	Job Job
+
+	// Attempt counts claims of this job, starting at 1.
+	Attempt int
+
+	// Deadline is when the claim lapses unless renewed.
+	Deadline time.Time
+}
+
+func (q *Queue) Claim(now time.Time) (Claim, error)
+```
+
+Don't: positional results the caller must keep in order.
+
+```go
+func (q *Queue) Claim(now time.Time) (Job, int, time.Time, error)
+```
+
 ## Layout
 
 ### Package documentation
@@ -175,6 +201,44 @@ type Store struct{ ... }
 
 // Package cache evicts least recently used entries.
 package cache
+```
+
+### File order
+
+Do: each type, then its constructor, then its methods; free functions last.
+
+```go
+type Pool struct{ ... }
+
+func NewPool(size int) *Pool { ... }
+
+func (p *Pool) Get(ctx context.Context) (*Conn, error) { ... }
+
+func (p *Pool) Put(c *Conn) { ... }
+
+type Conn struct{ ... }
+
+func (c *Conn) Close() error { ... }
+
+func dialTimeout(cfg Config) time.Duration { ... }
+```
+
+Don't: methods of two types woven together, the constructor far from its type, helpers in between.
+
+```go
+type Pool struct{ ... }
+
+type Conn struct{ ... }
+
+func (p *Pool) Get(ctx context.Context) (*Conn, error) { ... }
+
+func dialTimeout(cfg Config) time.Duration { ... }
+
+func (c *Conn) Close() error { ... }
+
+func NewPool(size int) *Pool { ... }
+
+func (p *Pool) Put(c *Conn) { ... }
 ```
 
 ### Var blocks
@@ -265,6 +329,41 @@ func (s *Store) Compact(ctx context.Context) (int, error) {
 }
 ```
 
+### Comment spacing
+
+Do: a blank line before each comment, except the block's first line.
+
+```go
+func (q *Queue) admit(now time.Time) []Effect {
+	// Expire first, so a stale request cannot take a free slot.
+	q.expire(now)
+
+	var out []Effect
+
+	// Grants are FIFO: stop at the first waiter that does not fit.
+	for len(q.waiting) > 0 && q.free >= q.waiting[0].size {
+		out = append(out, q.grant(q.waiting[0]))
+	}
+
+	return out
+}
+```
+
+Don't: comments run into the code above them, so a reader cannot see where a step starts.
+
+```go
+func (q *Queue) admit(now time.Time) []Effect {
+	// Expire first, so a stale request cannot take a free slot.
+	q.expire(now)
+	var out []Effect
+	// Grants are FIFO: stop at the first waiter that does not fit.
+	for len(q.waiting) > 0 && q.free >= q.waiting[0].size {
+		out = append(out, q.grant(q.waiting[0]))
+	}
+	return out
+}
+```
+
 ### Struct literals
 
 Do:
@@ -349,6 +448,45 @@ type Worker struct {
 }
 ```
 
+### Exported fields
+
+Do: plain data exports every field; a type with behaviour exports none.
+
+```go
+// Stats is a snapshot of a pool, safe to copy.
+type Stats struct {
+	// Open is the number of open connections.
+	Open int
+
+	// Idle is the number of open connections not in use.
+	Idle int
+}
+
+// Pool hands out connections; all its state is behind methods.
+type Pool struct {
+	mu sync.Mutex // leaf: protects idle, open
+
+	// idle holds open connections not in use, most recent last.
+	idle []*Conn
+
+	// open counts connections dialled and not yet closed.
+	open int
+}
+
+func (p *Pool) Stats() Stats
+```
+
+Don't: an exported field beside guarded state. Writing it after `New` races the methods, or does nothing.
+
+```go
+type Pool struct {
+	Size int // read once in NewPool; changing it later does nothing
+
+	mu   sync.Mutex
+	idle []*Conn
+}
+```
+
 ## Interfaces
 
 Do: the consumer declares what it calls, exported because it appears in `New`.
@@ -393,6 +531,31 @@ type IStore interface {
 type StoreImpl struct{ ... }
 
 func NewStore(db *sql.DB) IStore { return &StoreImpl{db: db} }
+```
+
+Do: one purpose, a few methods, a plain role name.
+
+```go
+// Sink receives flushed batches.
+type Sink interface {
+	Write(ctx context.Context, b Batch) error
+}
+```
+
+Don't: an `-erer` name, and one interface that serves several purposes.
+
+```go
+type Flusherer interface {
+	Flush(ctx context.Context) error
+}
+
+type BatchManager interface {
+	Write(ctx context.Context, b Batch) error
+	Stats() Stats
+	SetLimit(n int)
+	Subscribe() <-chan Event
+	Close() error
+}
 ```
 
 ## Pure computation
@@ -549,7 +712,7 @@ Do:
 
 ```go
 type Store struct {
-	mu sync.Mutex // protects entries, hits
+	mu sync.Mutex // leaf: protects entries, hits
 
 	// entries maps a key to its entry; Get and Put read and write it.
 	entries map[string]Entry
@@ -582,43 +745,396 @@ type Store struct {
 func (s *Store) GetLocked(key string) Entry
 ```
 
-## Goroutines
+## Lock scope
 
-Do:
+Do: one `Lock` and `defer Unlock` per function; a release around I/O is two locked methods with the I/O between them.
 
 ```go
-func (w *Worker) Run(ctx context.Context) error {
-	g, ctx := errgroup.WithContext(ctx)
-	g.Go(func() error { return w.poll(ctx) })
-	g.Go(func() error { return w.flush(ctx) })
-	return g.Wait()
+// Refresh reloads a stale entry without holding mu across the fetch.
+func (c *Cache) Refresh(ctx context.Context, key string) error {
+	ver, stale := c.staleVersion(key)
+	if !stale {
+		return nil
+	}
+
+	e, err := c.src.Fetch(ctx, key)
+	if err != nil {
+		return fmt.Errorf("refresh %q: %w", key, err)
+	}
+
+	c.store(key, ver, e)
+
+	return nil
 }
 
-func (w *Worker) poll(ctx context.Context) error {
-	t := time.NewTicker(w.every)
-	defer t.Stop()
+func (c *Cache) staleVersion(key string) (uint64, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-t.C:
-			w.tick(ctx)
+	return c.versions[key], c.expired(key)
+}
+
+func (c *Cache) store(key string, ver uint64, e Entry) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	// A newer write landed during the fetch; keep it.
+	if c.versions[key] != ver {
+		return
+	}
+
+	c.entries[key] = e
+}
+```
+
+Do: a compound condition over guarded state is a named method.
+
+```go
+// idle reports whether nobody holds or waits for the permit.
+func (q *Queue) idle() bool {
+	return q.holder == nil && len(q.waiting) == 0
+}
+```
+
+Don't: unlock in a branch and again below, so every path must be traced to see that the lock is released once.
+
+```go
+func (c *Cache) Refresh(ctx context.Context, key string) error {
+	c.mu.Lock()
+	if !c.expired(key) {
+		c.mu.Unlock()
+		return nil
+	}
+	ver := c.versions[key]
+	c.mu.Unlock()
+
+	e, err := c.src.Fetch(ctx, key)
+	c.mu.Lock()
+	if err == nil && c.versions[key] == ver {
+		c.entries[key] = e
+	}
+	c.mu.Unlock()
+	return err
+}
+```
+
+Don't: a closure helper. The critical section has no name, and the closure can capture anything.
+
+```go
+func (c *Cache) with(fn func()) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	fn()
+}
+```
+
+## Atomics
+
+Do: the counter sits under the lock the type already takes.
+
+```go
+type Pool struct {
+	mu sync.Mutex // leaf: protects idle, waits
+
+	// idle holds open connections not in use.
+	idle []*Conn
+
+	// waits counts Get calls that found no idle connection.
+	waits uint64
+}
+```
+
+Don't: an atomic beside fields the lock guards. Two ways to reach one type's state is two protocols to check, and a reader of `waits` with `idle` sees an inconsistent pair.
+
+```go
+type Pool struct {
+	mu   sync.Mutex // protects idle
+	idle []*Conn
+
+	waits atomic.Uint64
+}
+```
+
+## Channels
+
+Do: the owner hands out a receive-only channel, closes it, and says what happens when it is full.
+
+```go
+// Updates returns a channel that receives each new snapshot. The Feed
+// closes it in Close. Capacity 1, coalescing: a new snapshot replaces an
+// unread one, so a slow reader sees the latest, never a backlog.
+func (f *Feed) Updates() <-chan Snapshot
+```
+
+Don't: an exported, bidirectional channel any side can send on or close, and a buffer with no policy.
+
+```go
+type Feed struct {
+	Updates chan Snapshot
+}
+
+var Events = make(chan Event, 64) // full: block? drop? nobody says
+```
+
+## Lifecycle
+
+Do: a goroutine owner starts in `New`, refuses work after `Seal`, and joins in `Close(ctx)`.
+
+```go
+// New starts the flush loop. Seal, then Close, stops it.
+func New(clk Clock, sink Sink, every time.Duration) *Batcher {
+	ctx, cancel := context.WithCancel(context.Background())
+	b := &Batcher{
+		clk:    clk,
+		sink:   sink,
+		every:  every,
+		cancel: cancel,
+		done:   make(chan struct{}),
+	}
+
+	go b.loop(ctx)
+
+	return b
+}
+
+// Seal refuses new items; Add returns ErrSealed from now on. Items
+// already queued are still flushed.
+func (b *Batcher) Seal() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	b.sealed = true
+}
+
+// Close stops the flush loop and waits for it until ctx ends.
+func (b *Batcher) Close(ctx context.Context) error {
+	b.cancel()
+
+	select {
+	case <-b.done:
+		return nil
+	case <-ctx.Done():
+		return fmt.Errorf("close batcher: flush loop still writing: %w", ctx.Err())
+	}
+}
+```
+
+Do: one deadline for the whole shutdown; seal everything first, then close producers before consumers.
+
+```go
+func (s *Server) Close() error {
+	ctx, cancel := context.WithTimeout(context.Background(), s.closeTimeout)
+	defer cancel()
+
+	s.intake.Seal()
+	s.batcher.Seal()
+
+	return errors.Join(
+		s.intake.Close(ctx),
+		s.batcher.Close(ctx),
+	)
+}
+```
+
+Do: a component with no goroutine has handles and no lifecycle methods; a loop its caller drives is a blocking pull.
+
+```go
+// Get waits for a connection; the caller returns it with Release.
+func (p *Pool) Get(ctx context.Context) (*Conn, error)
+
+// Next blocks until a job is ready or ctx ends.
+func (q *Queue) Next(ctx context.Context) (Job, error)
+```
+
+```go
+for {
+	job, err := q.Next(ctx)
+	if err != nil {
+		return err
+	}
+
+	run(job)
+}
+```
+
+Don't: a value that is unusable until `Start`, a `Close` that cannot be bounded, and a ticker nobody stops.
+
+```go
+b := NewBatcher(sink)
+b.Start() // a goroutine with no context, no join, time.Tick inside
+...
+b.Close() // no context: cannot bound the wait or say what hung
+```
+
+Don't: each component picks its own timeout, so shutdown takes their sum, and producers keep running while consumers close.
+
+```go
+func (s *Server) Close() error {
+	s.batcher.CloseWithin(5 * time.Second)
+	s.intake.CloseWithin(5 * time.Second)
+	return nil
+}
+```
+
+## Effects
+
+Do: a sealed effect union, each effect documenting its class, handled in one exhaustive switch.
+
+```go
+// Effect is an action the shell performs after a step.
+//
+//sumtype:decl
+type Effect interface{ effect() }
+
+// Grant hands the permit to a waiter. Acknowledged: the machine emits
+// the next Grant only after the waiter's Granted input.
+type Grant struct{ Waiter ID }
+
+// Expire tells a waiter its deadline passed. Idempotent.
+type Expire struct{ Waiter ID }
+
+// Changed tells readers the view moved. Notify-only: readers call View.
+type Changed struct{}
+
+func (Grant) effect()   {}
+func (Expire) effect()  {}
+func (Changed) effect() {}
+```
+
+```go
+func (g *Gate) perform(effects []Effect) {
+	for _, e := range effects {
+		switch e := e.(type) {
+		case Grant:
+			g.wake(e.Waiter)
+		case Expire:
+			g.fail(e.Waiter, ErrExpired)
+		case Changed:
+			g.broadcast()
 		}
 	}
 }
 ```
 
-Don't: no context, no join, a ticker that is never stopped.
+Do: the view is a comparable value.
 
 ```go
-func (w *Worker) Start() {
-	go func() {
-		for range time.Tick(w.every) {
-			w.tick(context.Background())
-		}
-	}()
+// View is the part of the machine's state readers need.
+type View struct {
+	// Holder is the waiter holding the permit, or zero.
+	Holder ID
+
+	// Waiting counts queued waiters.
+	Waiting int
 }
+
+// Equal reports whether v and o match; go-cmp uses it.
+func (v View) Equal(o View) bool { return v == o }
+```
+
+Don't: an open effect type, effects performed in several places, and a callback the machine runs inside the shell's lock.
+
+```go
+type Effect any
+
+func (m *Machine) Release(id ID, notify func(ID)) {
+	next := m.pop()
+	notify(next) // the caller's code runs inside the shell's critical section
+}
+```
+
+## Handles
+
+Do: holding the handle is the proof of the exclusion.
+
+```go
+// Permit is the right to write. End returns it.
+type Permit struct {
+	// gate issued the permit.
+	gate *Gate
+
+	// id identifies the permit in the gate's machine.
+	id ID
+}
+
+// StartWrite waits for the write permit. On error there is no permit.
+func (g *Gate) StartWrite(ctx context.Context) (Permit, error)
+
+// End returns the permit. It never waits.
+func (p Permit) End()
+
+// flush needs the permit, so it cannot run without one.
+func (g *Gate) flush(p Permit, b Batch) error
+```
+
+Don't: a flag or a naming convention stands in for the exclusion.
+
+```go
+// flushLocked writes b. Caller must hold the write lock.
+func (g *Gate) flushLocked(b Batch) error
+
+// a permit even on error: the caller must remember to End it, or not
+func (g *Gate) StartWrite(ctx context.Context) (*Permit, error)
+```
+
+## Clock
+
+Do: each package declares the clock methods it calls; production and tests share one implementation each.
+
+```go
+package batch
+
+// Clock is the part of a clock Batcher uses.
+type Clock interface {
+	Now() time.Time
+	NewTimer(d time.Duration) clock.Timer
+}
+```
+
+```go
+package clock // internal/clock
+
+// System reads the real clock.
+type System struct{}
+
+// Fake is a clock that moves only when Advance is called. Tests only.
+type Fake struct{ ... }
+
+// Advance moves the clock forward by d and fires every timer due.
+func (f *Fake) Advance(d time.Duration)
+```
+
+```go
+func TestBatcherFlushesOnTimer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		clk := clock.NewFake(start)
+		sink := &recordSink{}
+		b := batch.New(clk, sink, time.Second)
+
+		require.NoError(t, b.Add(item))
+		clk.Advance(time.Second)
+		synctest.Wait()
+		require.Len(t, sink.batches, 1)
+
+		b.Seal()
+		require.NoError(t, b.Close(t.Context()))
+	})
+}
+```
+
+Don't: real time in a component, so its test must sleep; or the fake in production code.
+
+```go
+func (b *Batcher) loop(ctx context.Context) {
+	t := time.NewTimer(b.every)
+	...
+	if time.Since(b.last) > b.every { ... }
+}
+```
+
+```go
+// main.go
+clk := clock.NewFake(time.Now())
 ```
 
 ## Assertions
@@ -741,31 +1257,32 @@ check.Slow(func() {
 
 ## Lock-held checks
 
-Do: make the lock a type fact. The guarded fields live in a state type that only the critical-section method hands out, so a helper that needs the lock takes that type and cannot be called without it.
+Do: make the lock a type fact. The guarded fields live in a state type whose methods are reached only from the type's locking methods, so a helper that needs the lock is a method on the state and cannot be called on the outer type.
 
 ```go
 type Queue struct {
 	mu sync.Mutex // protects st
+
+	// st holds every guarded field; only Queue's locking methods touch it.
 	st queueState
 }
 
 type queueState struct {
+	// pending holds requests in arrival order.
 	pending []Request
-	byID    map[ID]int
-}
 
-// with runs fn with the queue locked.
-func (q *Queue) with(fn func(*queueState)) {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	fn(&q.st)
+	// byID maps a request ID to its index in pending.
+	byID map[ID]int
 }
 
 func (q *Queue) Deliver(id ID) {
-	q.with(func(st *queueState) { st.remove(id) })
+	q.mu.Lock()
+	defer q.mu.Unlock()
+
+	q.st.remove(id)
 }
 
-// remove can only run inside with.
+// remove is reachable only through q.st.
 func (st *queueState) remove(id ID) { ... }
 ```
 
@@ -950,23 +1467,24 @@ func decodeHeader(b []byte) (Header, error)
 
 ## Testing
 
-Do: the constructor takes the dependencies; the test injects fakes and checks for leaks.
+Do: the constructor takes the dependencies; the test injects fakes, closes the component and checks for leaks.
 
 ```go
 func TestWorkerFlushesOnTick(t *testing.T) {
 	defer goleak.VerifyNone(t)
-	clk := fakeclock.New()
-	sink := &recordSink{}
-	w := NewWorker(clk, sink, time.Second)
 
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan error)
-	go func() { done <- w.Run(ctx) }()
+	synctest.Test(t, func(t *testing.T) {
+		clk := clock.NewFake(start)
+		sink := &recordSink{}
+		w := NewWorker(clk, sink, time.Second)
 
-	clk.Advance(time.Second)
-	sink.waitFor(t, 1)
-	cancel()
-	require.NoError(t, <-done)
+		clk.Advance(time.Second)
+		synctest.Wait()
+		require.Len(t, sink.batches, 1)
+
+		w.Seal()
+		require.NoError(t, w.Close(t.Context()))
+	})
 }
 ```
 
@@ -982,6 +1500,79 @@ func TestWorkerFlushesOnTick(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	// no Close, no leak check
 }
+```
+
+## Property tests
+
+Do: a rapid state machine against a small reference model, checking every invariant after every action.
+
+```go
+func TestMachineKeepsFIFO(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		m := New(2)
+		ref := newModel(2) // a slice of waiters and a free count
+
+		t.Repeat(map[string]func(*rapid.T){
+			"request": func(t *rapid.T) {
+				id := ID(rapid.IntRange(1, 9).Draw(t, "id"))
+				require.Equal(t, ref.request(id), m.Request(id))
+			},
+			"release": func(t *rapid.T) {
+				if ref.holders() == 0 {
+					t.Skip("nothing to release")
+				}
+				id := rapid.SampledFrom(ref.holding()).Draw(t, "id")
+				require.Equal(t, ref.release(id), m.Release(id))
+			},
+			"": func(t *rapid.T) {
+				requireFIFO(t, m.View(), ref)
+			},
+		})
+	})
+}
+```
+
+Do: a native fuzz target over the same invariants, seeded so every effect appears.
+
+```go
+func FuzzMachineOps(f *testing.F) {
+	f.Add([]byte{opRequest, 1, opRequest, 2, opRelease, 1}) // Grant
+	f.Add([]byte{opRequest, 1, opExpire, 1})                // Expire
+	f.Add([]byte{opRequest, 1})                             // Changed
+
+	f.Fuzz(func(t *testing.T, ops []byte) {
+		m := New(1)
+		for _, op := range decode(ops) {
+			op.apply(m)
+			requireInvariants(t, m)
+		}
+	})
+}
+```
+
+Do: a run that expects failures leaves the tree clean.
+
+```sh
+go test -run TestMachineKeepsFIFO -rapid.nofailfile ./queue/
+git status --porcelain
+```
+
+Don't: only hand-picked tables for a machine with interleaving inputs, and a property test whose failure file lands in the next commit.
+
+## Mutation proof
+
+Do: name the mutation and the test that catches it, in the commit body.
+
+```text
+fix: grant waiters in arrival order
+
+Fail-before: drop the head-of-queue check in Machine.admit -> TestMachineKeepsFIFO fails
+```
+
+Don't: a mutation caught only because the package timed out. Nothing names the invariant, and a slower machine would pass.
+
+```text
+Fail-before: drop the head-of-queue check -> go test panics: test timed out after 10m
 ```
 
 ## Networking tests

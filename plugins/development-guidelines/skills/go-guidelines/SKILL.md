@@ -1,6 +1,6 @@
 ---
 name: go-guidelines
-description: Go coding rules for writing, refactoring or reviewing Go code - naming, layout (doc.go, var blocks, blank lines, struct literals, field comments), interfaces, packages, pure vs I/O, error wrapping, slog, secrets, untrusted input, SQL, mutexes, goroutines with Run or Start/Close, debug assertions with a check package and build tag, metrics, runtime/trace, doc comments, tests, port-0 listeners. Use before writing or reviewing any .go file, together with core-guidelines.
+description: Go coding rules for writing, refactoring or reviewing Go code - naming, layout (doc.go, file order, var blocks, blank lines, struct literals, field comments), interfaces, packages, results, pure vs I/O, error wrapping, slog, secrets, untrusted input, SQL, mutexes and lock scope, channels, lifecycle (New, Seal, Close(ctx)), sealed effect unions, injected clocks and synctest, debug assertions with a check package and build tag, metrics, runtime/trace, doc comments, table, rapid and fuzz tests, mutation proofs, port-0 listeners. Use before writing or reviewing any .go file, together with core-guidelines.
 ---
 
 # Go guidelines
@@ -10,6 +10,7 @@ Go applications of `core-guidelines`, plus Go-only rules. Every rule has a Do an
 ## Naming ([examples](references/examples.md#naming))
 
 - The package name is part of the identifier: `cache.Store`, not `cache.CacheStore` or `CacheEntryStorageManager`.
+- Package names are one word: no `util`, `common`, `core`, and no mashed compounds (`connpool`).
 - Let the parameter type speak so the variable stays short: `Put(e Entry)`.
 - A method named for a critical section replaces an inline lock, defer and closure block.
 - An exported type that moves keeps its old name through a type alias.
@@ -19,25 +20,29 @@ Go applications of `core-guidelines`, plus Go-only rules. Every rule has a Do an
 - Guard clauses keep the happy path at one level.
 - Mode flags and option structs become two types behind one small interface, chosen at construction.
 - A `switch` on a variant (version, era, backend) inside logic becomes a descriptor per variant with function fields.
+- No function returns three or more results; return a struct ([examples](references/examples.md#results)).
 
 ## Layout ([examples](references/examples.md#layout))
 
 - Package documentation lives in `doc.go`, which holds the package doc comment and the `package` clause and nothing else. No other file in the package has a package comment ([examples](references/examples.md#package-documentation)).
+- Methods are grouped by receiver. A type's `New` or `new` constructor sits directly after the type; free functions go last in the file ([examples](references/examples.md#file-order)).
 - Two or more successive `var` declarations become one `var ( ... )` block ([examples](references/examples.md#var-blocks)).
 - Blank lines separate the steps of a function, so a reader sees where one task ends and the next begins ([examples](references/examples.md#blank-lines)):
     - before and after a `for` loop;
     - before a `var` declaration, unless it is the first line of the function;
-    - between successive related `if` statements. A call stays directly above the `if err != nil` that checks it; the blank line goes between one call-and-check and the next.
+    - between successive related `if` statements. A call stays directly above the `if err != nil` that checks it; the blank line goes between one call-and-check and the next;
+    - before every `//` comment inside a function body or struct, unless it is the block's first line ([examples](references/examples.md#comment-spacing)).
 - A struct literal with fields spans multiple lines: one field per line, trailing comma ([examples](references/examples.md#struct-literals)).
 - Compute every field first, then build the struct in one literal. Don't create a struct and then fill it in with `x.y = ...`; assigning a field later is for state that changes during the value's life, not for finishing construction ([examples](references/examples.md#building-structs)).
+- A struct's fields are all exported (plain data, no methods that guard them) or all unexported (behaviour through methods) ([examples](references/examples.md#exported-fields)).
 - Every struct field has a doc comment on the line directly above it, saying what the field holds and how it is used. The exception is a mutex, which keeps its `// protects a, b, c` comment at the end of its line ([examples](references/examples.md#field-comments)).
 
 ## Packages and interfaces ([examples](references/examples.md#interfaces))
 
 - Components live under `internal/`. A component never imports the package that assembles it, and never imports another component's concrete type (enforce).
-- Define an interface in the package that uses it, with only the methods that package calls (1 to 5).
+- Define an interface in the package that uses it, with only the methods that package calls: 1 to 3, for one purpose.
 - **Accept interfaces, return concrete types.** No `IStore`, `StoreInterface` or `StoreImpl`; no interface mirroring a struct; no interface declared next to its only implementation "for mocking".
-- An interface in an exported signature is exported and documented. Name single-method interfaces for the method (`Reader`, `Committer`).
+- An interface in an exported signature is exported and documented. Name single-method interfaces for the method (`Reader`, `Committer`), or a role noun where the `-er` form reads badly (`Sink`, `Source`); never `-erer`.
 - Add an interface when a second implementation or a test fake needs it, not in advance.
 - Pure functions apart from I/O ([examples](references/examples.md#pure-computation)).
 
@@ -59,11 +64,38 @@ Go applications of `core-guidelines`, plus Go-only rules. Every rule has a Do an
 ## Concurrency ([examples](references/examples.md#locks))
 
 - `sync.Mutex` is an unexported field declared directly above the fields it protects, with `// protects a, b, c`. Exported methods take their own locks; no `...Locked` methods or "caller must hold" docs in the public API.
-- A component that runs goroutines has one of two shapes ([examples](references/examples.md#goroutines)):
-    1. `Run(ctx context.Context) error`: blocks until the context is cancelled or a fatal error, and returns only after every goroutine it started has exited. The caller owns the goroutine, typically through `errgroup`.
-    2. `Start(ctx context.Context)` and `Close(ctx context.Context) error`: `Start` derives one cancellable context for every goroutine; `Close` cancels it and waits on one wait group, bounded by the `Close` context's deadline.
+- A leaf mutex is a plain `sync.Mutex` commented `// leaf: protects a, b`. Non-leaf locks get a trace region around their acquisition (see Observability).
+- No `sync/atomic` in a type whose lock would do ([examples](references/examples.md#atomics)).
+- One `Lock` and `defer Unlock` per function, at the top of its critical section. No unlock inside a conditional, no `with(func())` helpers. A release around I/O is two methods: one locked method reads what the I/O needs, another applies the result ([examples](references/examples.md#lock-scope)).
+- A compound condition over guarded state is a named method (`q.idle()`), not an inline `&&` chain.
+- Channels ([examples](references/examples.md#channels)): none exported as a field or package variable. A channel crosses a package boundary only as a direction-restricted value (`<-chan T`) that one side owns and closes. Every bounded channel states its full policy when full: block, drop or coalesce.
 - Never start a goroutine from a callback another component runs; enqueue work on the owner.
-- Every blocking operation selects on `ctx.Done()`. Timeouts use `context.WithTimeout`. Tickers and timers are stopped by their creator; no `time.Tick` in long-lived code.
+- Every blocking operation selects on `ctx.Done()`. Timeouts use `context.WithTimeout`. Timers come from the injected clock and are stopped by their creator; no `time.Tick`.
+
+## Lifecycle ([examples](references/examples.md#lifecycle))
+
+A component has one of three forms, chosen by what it owns:
+
+1. **Owns goroutines**: `New` starts them. `Seal()` refuses new work. `Close(ctx context.Context) error` stops and joins them, and when `ctx` ends first returns an error naming what it was still waiting on.
+2. **Owns none**: handles only (`Start...` returns a value with `End()`); no lifecycle methods.
+3. **A loop its caller drives**: a blocking pull method, `Next(ctx context.Context) (T, error)`.
+
+- No `Start` or `Run` after `New`: a constructed value is ready to use.
+- `Seal` is the first act of shutdown. The top-level `Close` computes one deadline with `context.WithTimeout` and passes that context to every component's `Close`, producers first, timers and drivers last.
+
+## State machines ([examples](references/examples.md#effects))
+
+- A machine's effects are a sealed union: an interface annotated `//sumtype:decl` with an unexported marker method, one struct per effect, each documenting its class. The `gochecksumtype` linter then rejects a non-exhaustive switch.
+- The shell handles every effect in one exhaustive type switch.
+- `View()` returns a value type with an `Equal(View) bool` method, which `go-cmp` uses.
+- A handle is a small value with a back-pointer to its shell and an `End()` method. A function that needs the exclusion takes the handle as a parameter ([examples](references/examples.md#handles)).
+
+## Time ([examples](references/examples.md#clock))
+
+- Each package declares its own consumer `Clock` interface with only the methods it calls, from `Now`, `NewTimer` and `AfterFunc`.
+- One system implementation and one hand-driven fake live in a shared internal `clock` package. Only `_test.go` files import the fake (enforce).
+- Components never call `time.Now`, `time.NewTimer`, `time.AfterFunc` or `time.After` directly (enforce). Machines take `now time.Time` as an argument.
+- Tests of goroutines, waits and shutdown run inside `testing/synctest`, with timeouts driven by the fake clock.
 
 ## Assertions ([examples](references/examples.md#assertions))
 
@@ -92,7 +124,10 @@ A small `check` package, gated by a `debug` build tag:
 
 ## Testing ([examples](references/examples.md#testing))
 
-- Construct through `New...`, inject fakes (clock, sink, store), drive `Run` in a goroutine, cancel, and require its error.
+- Construct through `New...`, inject fakes (clock, sink, store), drive it, then `Seal` and `Close` and require a nil error.
 - `defer goleak.VerifyNone(t)` (or the project's leak check) in each component test.
 - No package-level `var nowFunc = time.Now` seams; no `time.Sleep` to wait for an event.
+- Each machine gets a table test per input, a `pgregory.net/rapid` state-machine test against a small reference model in the test, and a native fuzz target whose seed corpus emits every effect at least once ([examples](references/examples.md#property-tests)).
+- Each invariant has a mutation proof: break the guard, see the named test fail, restore. Never commit the mutation ([examples](references/examples.md#mutation-proof)).
+- A run that expects rapid failures passes `-rapid.nofailfile`, then checks `git status`: a failing rapid test otherwise writes a file under `testdata/rapid/`.
 - Listen on `127.0.0.1:0`, pass the `net.Listener` to the code under test, dial `ln.Addr().String()`. `httptest.NewServer` for HTTP ([examples](references/examples.md#networking-tests)).
