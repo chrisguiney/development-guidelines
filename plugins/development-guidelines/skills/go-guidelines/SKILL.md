@@ -51,6 +51,7 @@ Go applications of `core-guidelines`, plus Go-only rules. Every rule has a Do an
 - A function that does I/O returns `error`. No `panic`, no `_ =` on an I/O error, no log-and-continue.
 - Wrap with `fmt.Errorf("load key %s: %w", id, err)`; `%w` keeps `errors.Is` and `errors.As` working. A bare `return err` loses which call failed.
 - Types holding secrets implement `String`, `GoString`, `Format`, `MarshalJSON` and `LogValue` to redact.
+- Never log an error that `errors.Is(err, context.Canceled)`: return it and stay quiet. `context.DeadlineExceeded` is a timeout and is logged or returned like any other failure ([examples](references/examples.md#cancellation)).
 - Log with `log/slog` key-value attributes; take a `*slog.Logger` in the constructor with the component attached (`logger.With("component", "writer")`) ([examples](references/examples.md#logging)).
 - Durations as `time.Duration` rounded (`1.42s`), bytes formatted (`12 MiB`), ratios as percentages. Convert a `float64` before logging so `slog` never prints `1.2582912e+07`.
 

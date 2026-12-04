@@ -666,6 +666,40 @@ log.Printf("committed %d blocks in %v ns, %v bytes, hit %v",
 // committed 50 blocks in 1423117000 ns, 1.2582912e+07 bytes, hit 0.9731
 ```
 
+## Cancellation
+
+Do: return a cancellation without logging it; log the failures that are not one.
+
+```go
+func (w *Worker) loop(ctx context.Context) {
+	for {
+		job, err := w.queue.Next(ctx)
+		if errors.Is(err, context.Canceled) {
+			return // shutdown: expected, nothing to report
+		}
+
+		if err != nil {
+			w.log.Error("take job", "error", err)
+			return
+		}
+
+		if err := w.run(ctx, job); err != nil && !errors.Is(err, context.Canceled) {
+			w.log.Warn("run job", "job_id", job.ID, "error", err)
+		}
+	}
+}
+```
+
+Don't: an error line on every clean shutdown.
+
+```go
+job, err := w.queue.Next(ctx)
+if err != nil {
+	w.log.Error("take job", "error", err) // "context canceled" at every stop
+	return
+}
+```
+
 ## Untrusted input
 
 Do:

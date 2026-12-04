@@ -93,6 +93,7 @@ Reduce depth with guard clauses and early return; turn a long loop body into a m
 3. Sensitive data never goes into an error or a log, at any level: keys, seeds, mnemonics, passwords, tokens, signed payloads, credentials in connection strings, personal data. Log an identifier or a fingerprint instead. Types holding secrets print a redacted value.
 4. Log structured key-value records with short, stable `snake_case` keys.
 5. Give values in units a human reads at a glance: durations, `12 MiB`, plain integer counts, percentages. Never make a human read E notation or raw nanoseconds.
+6. **Don't log a cancellation.** It is expected: shutdown, or a caller that went away. Return it so the caller stops, and log nothing. A deadline that expired is a timeout, not a cancellation, and is reported like any other failure.
 
 ## Untrusted input
 
