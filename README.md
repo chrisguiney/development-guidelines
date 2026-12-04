@@ -4,9 +4,9 @@ A Claude Code plugin with coding guidelines that Claude loads when writing, refa
 
 | Skill | Loads when | Holds |
 | --- | --- | --- |
-| `core-guidelines` | any code work | language-neutral rules and the review checklist |
-| `go-guidelines` | Go code | Go rules; Do and Don't examples in `references/examples.md` |
-| `tla-guidelines` | TLA+ specs and TLC configs | modelling real code (goroutines, channels, locks), model-first defects, TLC performance and safe runs; examples in `references/examples.md` |
+| `core-guidelines` | any code work | language-neutral rules and the review checklist; refactor steps, the state-machine pattern and concurrency detail in `references/` |
+| `go-guidelines` | Go code | Go rules, including lifecycle forms, effect unions and injected clocks; Do and Don't examples in `references/examples.md` |
+| `tla-guidelines` | TLA+ specs and TLC configs | modelling real code (goroutines, channels, locks), model-first defects, trace export and corpus replay, TLC performance and safe runs; examples in `references/examples.md` |
 
 ## Install
 
@@ -29,6 +29,7 @@ plugins/development-guidelines/
   .claude-plugin/plugin.json
   skills/
     core-guidelines/SKILL.md
+    core-guidelines/references/{refactoring,state-machines,concurrency}.md
     go-guidelines/SKILL.md
     go-guidelines/references/examples.md
     tla-guidelines/SKILL.md
