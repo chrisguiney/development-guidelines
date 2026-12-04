@@ -1,6 +1,6 @@
 ---
 name: core-guidelines
-description: Language-neutral development rules for writing, refactoring or reviewing code in any language - scope of a change, refactor planning, layout, naming, function and file size, pure computation vs I/O, errors, logging, secrets, untrusted input, locks, background work, assertions, metrics, comments, specifications, tests. Use before writing or reviewing code; then load the language skill (for example go-guidelines) for its specifics and examples.
+description: Language-neutral development rules for writing, refactoring or reviewing code in any language - scope of a change, refactor steps, design inputs, layout, naming, size caps, dependencies, pure computation vs I/O, state machines and effects, errors, logging, secrets, untrusted input, locks, waits and grants, lifecycle and shutdown, assertions, metrics, comments, specifications, tests. Use before writing or reviewing code; then load the language skill (for example go-guidelines) for its specifics and examples.
 ---
 
 # Core development guidelines
@@ -26,17 +26,41 @@ A change either refactors or changes behaviour, never both. Mixed together, a re
     - what is measured for performance, before and after;
     - where it can stop halfway and still leave the code better than it found it.
 
+### Refactor steps ([details](references/refactoring.md))
+
+- **A commit either moves code unchanged or reshapes it in place, never both.** A move with edits in it cannot be reviewed as a move.
+- Order each stage: move, then model, then reshape. Never redesign while moving.
+- Swap a lock in one commit, every site of it. A half-swapped lock excludes nothing: old sites and new sites no longer exclude each other.
+- Before a reshape: route the tests through one fixtures file, pin every deliberately kept defect with a deterministic test, and port an old type's tests to its replacement before deleting it.
+- Merge the upstream base before each wave of work.
+- Each fix's commit body says `Fail-before: <mutation> -> <test> fails`.
+
+### Before designing ([details](references/refactoring.md#before-designing))
+
+- Re-read the code at head. Notes, plans and models cite an older revision.
+- A design states what it did not verify, and lists code facts that contradict it as open questions before its plan.
+- Count lock sites by acquisition, not by mention.
+- Boolean parameters are modes: count them and name the programs before decomposing.
+- Enumerate entry points, sets of state and goroutines separately; design to the sets of state.
+- "Which tests change under rule X" is a run, not a guess.
+
 ## Layout
 
 - Separate the steps of a function with blank lines: around loops, before declarations that start a new step, between successive related conditionals. Code with no vertical space reads as one undivided task.
 - Build a value once all its parts are known, in one expression. Don't create it half-empty and fill it in with assignments afterwards.
 - Document every field of a type: what it holds and how it is used, directly above the declaration. A lock keeps its `protects a, b, c` comment instead (see Concurrency).
 - Package or module documentation lives in one place, the file the language reserves for it.
+- Keep one type's methods together, with its constructor directly under the type. Free functions go last.
+- Put a blank line before each comment inside a block, unless the comment is the block's first line.
+- Group successive declarations of one kind into one block.
 
 ## Naming
 
 - Short, human-readable words; aim for 20 characters or fewer. The module and the parameter types carry the rest.
 - No Java-style compounds: no `Manager`, `Helper`, `Impl`, `Util`, and no name that repeats its module.
+- No umbrella names that collect whatever did not fit elsewhere (`Book`, `Hub`, `Core`, `Manager`). Name the one job.
+- No `-erer` names. A name must not suggest another concept: `st` for a step reads as state.
+- Module and package names are one plain word; no `utils`, `common` or two words run together.
 - Name a function for the one thing it does.
 
 ## Size
@@ -45,7 +69,10 @@ A change either refactors or changes behaviour, never both. Mixed together, a re
 | --- | --- | --- |
 | Function length | 80 lines | test (enforce) |
 | Nesting depth | 3 levels; aim for 1 | test (enforce) |
-| Type members | about 20 fields plus methods; past that, split | review |
+| Function results | 2; past that, return a composite | review |
+| Exported members per type | 20 fields plus methods; past that, split | review |
+| Unexported methods per type | 16 | review |
+| Dependencies per component | about 7; more means it does two jobs | review |
 | File | 3,000 lines is big; split well before it | review |
 | Package or module | about 25 files; past that, split | review |
 
@@ -54,6 +81,8 @@ Reduce depth with guard clauses and early return; turn a long loop body into a m
 ## Structure
 
 - Low coupling, high cohesion: each component has one obvious responsibility and reaches others only through narrow interfaces declared by the consumer.
+- A type's fields are all exported (plain data, no behaviour) or all unexported (behaviour through methods), never mixed.
+- Dependencies form a DAG. An injected implementation is never the caller, a pointer to it, or a closure over its state; results flow up as return values.
 - **Pure computation is apart from I/O.** A function either computes or does I/O, not both. Pure functions take values and return values (no database, network, clock, file or global state) and are tested with tables of inputs and outputs. The I/O around them stays thin: read, compute, write.
 - Where an upstream or reference implementation has the same boundary, take it, and name the upstream file so the two can be read side by side.
 
@@ -75,18 +104,51 @@ Everything from outside the process is hostile until validated: requests, peers,
 4. SQL always uses query parameters, never string building. Identifiers that cannot be parameters come from a fixed allowlist.
 5. No shell: run commands with an argument vector. Confine user-named paths to a root. Render HTML with an escaping template engine.
 
-## Concurrency
+## State machines ([pattern](references/state-machines.md))
+
+A stateful subsystem that serves concurrent callers splits into side-effect-free machines and one thin shell that does the I/O.
+
+- One shell per subsystem, holding one leaf lock over one coordinator machine. Every input: lock, call one machine method, unlock, perform the returned effects.
+- Machines take no lock, read no clock, start nothing and do no I/O; time is an argument.
+- Split machines by independent sets of state; the rules that join two sets live in the coordinator.
+- An exclusion that spans I/O is machine state (a turn, a permit, a pin), never the shell lock.
+- Every obligation is a handle returned by a `Start` method and closed by `End`. A failed `Start` returns no handle. Holding the handle is the proof: no `...Locked` functions, no re-entrant `Start`.
+- No callbacks run inside the shell. `apply` only steps the machine; one evaluation switch handles every effect.
+- Each effect has one class (idempotent, versioned, acknowledged, notify-only) or becomes state.
+
+## Concurrency ([details](references/concurrency.md))
 
 - **Locking is encapsulated.** A lock is never part of a public interface: callers never lock, and nothing exported asks them to.
 - Each lock is a private field of the type whose fields it protects, declared next to them with `// protects a, b, c` (enforce).
-- Write down the lock order, outermost first. Leaf locks never wrap a call out of their type.
+- Write down the lock order, outermost first, and pin it as data: one rank list, a table test that every program acquires in ascending rank, a debug check at each acquire. Leaf locks never wrap a call out of their type.
 - Never hold a lock across an event publish, a blocking send, a network call or a wait for a shared resource.
-- Every background task has one owner, one cancellation signal and one join point. The owner that starts it stops it; every blocking operation observes cancellation; timeouts come from the cancellation context, never a bare wait.
+- No atomics where the lock already taken would do.
+- Wakes are a broadcast over one shared change signal. A wake admits every consecutive queued request it frees. Grants are FIFO. A release never waits.
+- Request two exclusions in sequence, in a documented order; never both at once.
 - On a serialized resource (a single database writer, one connection, one event lane) keep work short, never block it on another lock, and measure changes to that path before they merge.
+
+### Lifecycle
+
+- Every background task has one owner, one cancellation signal and one join point. The owner that starts it stops it; every blocking operation observes cancellation; timeouts come from the cancellation context, never a bare wait.
+- Lifecycle takes one of three forms, chosen by what the component owns:
+    1. owns goroutines: the constructor starts them, `Seal` refuses new work, `Close(ctx)` joins them and names what it was still waiting on if the context ends;
+    2. owns none: its handles are its lifecycle, and it has no lifecycle methods;
+    3. a loop its caller drives: a blocking pull method (`Next(ctx)`).
+
+  No separate `Start` after the constructor.
+- `Seal` is the first act of shutdown. The top-level close computes one deadline and passes it to every component's close.
+- Close order: seal, stop the producers, join the loops, stop timers and drivers last. A loop blocked on I/O may return only through a timer.
+- A method returns an error only if it can observe closed, does I/O that can fail, or waits on a context that can end. Enqueues and releases return nothing.
+- Never start a background task from a callback another component runs; the callback enqueues on the owner, and the enqueue never blocks while the caller holds an exclusion the owner needs.
 
 ## Assertions
 
 State each function's contract as pre- and post-condition checks that run in debug builds and tests and cost nothing in release builds. Expensive checks (iteration, allocation, I/O) must be removed by the compiler in release builds, and checks never have side effects.
+
+- A check relates several fields, state to an exclusion, or state to its history. It never restates the line above it.
+- Every safety invariant from a model that one component's state can express gets a runtime check.
+- A debug check holds in every legal state, shutdown interleavings included. Check it in the model before writing it; a check that fires on a legal path is a defect in the check.
+- Dropped handles are found by an idle check at test cleanup and a static rule that every `Start` has an `End` on every path, not by a runtime check.
 
 ## Observability
 
@@ -108,7 +170,11 @@ State each function's contract as pre- and post-condition checks that run in deb
 2. No global seam variables for tests; make the value a constructor parameter.
 3. Every component test checks for leaked background tasks after shutdown.
 4. Remove an integration test only in the change that adds unit tests for the same behaviour, and list the pairs.
-5. **Networking tests bind port 0** on the loopback address and read the port back from the open listener. Never hardcode a port, and never probe for a free one: between the probe closing and the test binding, another process can take it.
+5. **Inject time**: a clock interface and a hand-driven fake. Tests that need real goroutines run in a deterministic-time bubble where the language has one. Never sleep to synchronise.
+6. **Every invariant has a mutation that it catches**: break the guard, see the named test fail, restore. A mutation caught only by a timeout is a weak test.
+7. Fuzz every machine. A coordinator over several machines needs an input encoding that produces only enabled actions.
+8. A failing property-test run may write a failure file into the tree. A run that expects failures disables it and checks the tree after.
+9. **Networking tests bind port 0** on the loopback address and read the port back from the open listener. Never hardcode a port, and never probe for a free one: between the probe closing and the test binding, another process can take it.
 
 A unit test package stays under 60 seconds and 2 GiB under the race detector.
 
@@ -116,14 +182,18 @@ A unit test package stays under 60 seconds and 2 GiB under the race detector.
 
 - [ ] Behaviour unchanged for users, unless the change says otherwise
 - [ ] Refactor or behaviour change, not both; no cleanups around a fix; large refactors have a reviewed plan
-- [ ] No function over 80 lines or nested deeper than 3 levels; no new allowance entry
-- [ ] Names short and plain; each type has one responsibility
-- [ ] Steps separated by blank lines; values built once, complete; every field documented
+- [ ] Each commit moves or reshapes, not both; a lock swapped whole; kept defects pinned; `Fail-before` line per fix
+- [ ] Design re-read against head; unverified points stated
+- [ ] No function over 80 lines, nested deeper than 3 levels, or with more than 2 results; no new allowance entry
+- [ ] Member, method and dependency caps met; fields all exported or all unexported; dependencies a DAG
+- [ ] Names short and plain; no umbrella or `-erer` names; each type has one responsibility
+- [ ] Methods grouped by type, constructors under their type, free functions last; steps separated by blank lines; values built once, complete; every field documented
 - [ ] Pure computation apart from I/O; interfaces narrow and declared by the consumer
+- [ ] Machines free of locks, clocks, goroutines and I/O; exclusions over I/O are handles; every effect classed and handled in one switch
 - [ ] I/O reports errors, wrapped with context; no secrets in errors or logs; structured logs with readable units
 - [ ] Input validated at the boundary, reads bounded, SQL parameterized, no shell
-- [ ] No lock in a public API; locks documented and ordered; none held across blocking work
-- [ ] Every background task owned, cancellable and joined
-- [ ] Contracts stated as debug-only checks; no metric renamed or removed
-- [ ] Unit tests through constructors, leak-checked, sockets on port 0
+- [ ] No lock in a public API; locks documented and ranked; none held across blocking work; no atomics beside a lock
+- [ ] Every background task owned, cancellable and joined; one of the three lifecycle forms; seal first, one deadline
+- [ ] Checks relate state, hold in every legal state and have a mutation that they catch; no metric renamed or removed
+- [ ] Unit tests through constructors, time injected, no sleeps, leak-checked, machines fuzzed, sockets on port 0
 - [ ] Serialized paths measured if touched
