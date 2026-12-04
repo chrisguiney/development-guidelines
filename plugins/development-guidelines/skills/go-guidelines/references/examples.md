@@ -878,10 +878,10 @@ var Events = make(chan Event, 64) // full: block? drop? nobody says
 
 ## Lifecycle
 
-Do: a goroutine owner starts in `New`, refuses work after `Seal`, and joins in `Close(ctx)`.
+Do: a goroutine owner starts in `New`; `Close(ctx)` refuses new work, then stops and joins.
 
 ```go
-// New starts the flush loop. Seal, then Close, stops it.
+// New starts the flush loop. Close stops it.
 func New(clk Clock, sink Sink, every time.Duration) *Batcher {
 	ctx, cancel := context.WithCancel(context.Background())
 	b := &Batcher{
@@ -897,17 +897,11 @@ func New(clk Clock, sink Sink, every time.Duration) *Batcher {
 	return b
 }
 
-// Seal refuses new items; Add returns ErrSealed from now on. Items
-// already queued are still flushed.
-func (b *Batcher) Seal() {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-
-	b.sealed = true
-}
-
-// Close stops the flush loop and waits for it until ctx ends.
+// Close refuses new items (Add returns ErrClosed from now on), stops the
+// flush loop, which flushes what is queued on its way out, and waits for it
+// until ctx ends.
 func (b *Batcher) Close(ctx context.Context) error {
+	b.refuse()
 	b.cancel()
 
 	select {
@@ -917,17 +911,21 @@ func (b *Batcher) Close(ctx context.Context) error {
 		return fmt.Errorf("close batcher: flush loop still writing: %w", ctx.Err())
 	}
 }
+// refuse marks the batcher closed; Add checks it under the same lock.
+func (b *Batcher) refuse() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	b.closed = true
+}
 ```
 
-Do: one deadline for the whole shutdown; seal everything first, then close producers before consumers.
+Do: one deadline for the whole shutdown, one `Close` per component, producers before consumers.
 
 ```go
 func (s *Server) Close() error {
 	ctx, cancel := context.WithTimeout(context.Background(), s.closeTimeout)
 	defer cancel()
-
-	s.intake.Seal()
-	s.batcher.Seal()
 
 	return errors.Join(
 		s.intake.Close(ctx),
@@ -1116,7 +1114,6 @@ func TestBatcherFlushesOnTimer(t *testing.T) {
 		synctest.Wait()
 		require.Len(t, sink.batches, 1)
 
-		b.Seal()
 		require.NoError(t, b.Close(t.Context()))
 	})
 }
@@ -1482,7 +1479,6 @@ func TestWorkerFlushesOnTick(t *testing.T) {
 		synctest.Wait()
 		require.Len(t, sink.batches, 1)
 
-		w.Seal()
 		require.NoError(t, w.Close(t.Context()))
 	})
 }
@@ -1499,6 +1495,37 @@ func TestWorkerFlushesOnTick(t *testing.T) {
 	w.Start()
 	time.Sleep(50 * time.Millisecond)
 	// no Close, no leak check
+}
+```
+
+## Interruptible sleep
+
+Do: wait on the injected clock's timer and the context together, so `Close` never waits for a backoff to run out.
+
+```go
+// pause waits d, or less if ctx ends first.
+func (r *Retrier) pause(ctx context.Context, d time.Duration) error {
+	t := r.clk.NewTimer(d)
+	defer t.Stop()
+
+	select {
+	case <-t.C():
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+```
+
+Don't: a sleep that shutdown has to sit through.
+
+```go
+for attempt := range r.attempts {
+	if err := r.send(ctx); err == nil {
+		return nil
+	}
+
+	time.Sleep(backoff(attempt)) // Close waits up to the whole backoff
 }
 ```
 

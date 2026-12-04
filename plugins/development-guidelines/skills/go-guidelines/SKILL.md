@@ -1,6 +1,6 @@
 ---
 name: go-guidelines
-description: Go coding rules for writing, refactoring or reviewing Go code - naming, layout (doc.go, file order, var blocks, blank lines, struct literals, field comments), interfaces, packages, results, pure vs I/O, error wrapping, slog, secrets, untrusted input, SQL, mutexes and lock scope, channels, lifecycle (New, Seal, Close(ctx)), sealed effect unions, injected clocks and synctest, debug assertions with a check package and build tag, metrics, runtime/trace, doc comments, table, rapid and fuzz tests, mutation proofs, port-0 listeners. Use before writing or reviewing any .go file, together with core-guidelines.
+description: Go coding rules for writing, refactoring or reviewing Go code - naming, layout (doc.go, file order, var blocks, blank lines, struct literals, field comments), interfaces, packages, results, pure vs I/O, error wrapping, slog, secrets, untrusted input, SQL, mutexes and lock scope, channels, lifecycle (New, one Close(ctx)), sealed effect unions, injected clocks, interruptible sleeps and synctest, debug assertions with a check package and build tag, metrics, runtime/trace, doc comments, table, rapid and fuzz tests, mutation proofs, port-0 listeners. Use before writing or reviewing any .go file, together with core-guidelines.
 ---
 
 # Go guidelines
@@ -71,17 +71,18 @@ Go applications of `core-guidelines`, plus Go-only rules. Every rule has a Do an
 - Channels ([examples](references/examples.md#channels)): none exported as a field or package variable. A channel crosses a package boundary only as a direction-restricted value (`<-chan T`) that one side owns and closes. Every bounded channel states its full policy when full: block, drop or coalesce.
 - Never start a goroutine from a callback another component runs; enqueue work on the owner.
 - Every blocking operation selects on `ctx.Done()`. Timeouts use `context.WithTimeout`. Timers come from the injected clock and are stopped by their creator; no `time.Tick`.
+- Every sleep selects on `ctx.Done()` beside its timer, so shutdown never waits for it to run out. No `time.Sleep` in a component, not even for a backoff ([examples](references/examples.md#interruptible-sleep)).
 
 ## Lifecycle ([examples](references/examples.md#lifecycle))
 
 A component has one of three forms, chosen by what it owns:
 
-1. **Owns goroutines**: `New` starts them. `Seal()` refuses new work. `Close(ctx context.Context) error` stops and joins them, and when `ctx` ends first returns an error naming what it was still waiting on.
+1. **Owns goroutines**: `New` starts them. `Close(ctx context.Context) error` is the only shutdown method: it refuses new work first (later calls return `ErrClosed`), then stops and joins them, and when `ctx` ends first returns an error naming what it was still waiting on.
 2. **Owns none**: handles only (`Start...` returns a value with `End()`); no lifecycle methods.
 3. **A loop its caller drives**: a blocking pull method, `Next(ctx context.Context) (T, error)`.
 
 - No `Start` or `Run` after `New`: a constructed value is ready to use.
-- `Seal` is the first act of shutdown. The top-level `Close` computes one deadline with `context.WithTimeout` and passes that context to every component's `Close`, producers first, timers and drivers last.
+- No `Seal`, `Stop` or `Shutdown` beside `Close`: one call to manage. The top-level `Close` computes one deadline with `context.WithTimeout` and passes that context to every component's `Close`, producers first, timers and drivers last.
 
 ## State machines ([examples](references/examples.md#effects))
 
@@ -124,7 +125,7 @@ A small `check` package, gated by a `debug` build tag:
 
 ## Testing ([examples](references/examples.md#testing))
 
-- Construct through `New...`, inject fakes (clock, sink, store), drive it, then `Seal` and `Close` and require a nil error.
+- Construct through `New...`, inject fakes (clock, sink, store), drive it, then `Close` and require a nil error.
 - `defer goleak.VerifyNone(t)` (or the project's leak check) in each component test.
 - No package-level `var nowFunc = time.Now` seams; no `time.Sleep` to wait for an event.
 - Each machine gets a table test per input, a `pgregory.net/rapid` state-machine test against a small reference model in the test, and a native fuzz target whose seed corpus emits every effect at least once ([examples](references/examples.md#property-tests)).

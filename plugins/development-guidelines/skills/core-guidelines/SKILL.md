@@ -130,14 +130,15 @@ A stateful subsystem that serves concurrent callers splits into side-effect-free
 ### Lifecycle
 
 - Every background task has one owner, one cancellation signal and one join point. The owner that starts it stops it; every blocking operation observes cancellation; timeouts come from the cancellation context, never a bare wait.
+- **Every sleep is interruptible.** A delay, backoff or retry wait ends as soon as the cancellation signal fires, so shutdown never waits for a sleep to run out.
 - Lifecycle takes one of three forms, chosen by what the component owns:
-    1. owns goroutines: the constructor starts them, `Seal` refuses new work, `Close(ctx)` joins them and names what it was still waiting on if the context ends;
+    1. owns goroutines: the constructor starts them; `Close(ctx)` is the one shutdown call: it refuses new work first, then stops and joins them, and names what it was still waiting on if the context ends;
     2. owns none: its handles are its lifecycle, and it has no lifecycle methods;
     3. a loop its caller drives: a blocking pull method (`Next(ctx)`).
 
   No separate `Start` after the constructor.
-- `Seal` is the first act of shutdown. The top-level close computes one deadline and passes it to every component's close.
-- Close order: seal, stop the producers, join the loops, stop timers and drivers last. A loop blocked on I/O may return only through a timer.
+- One call manages shutdown: no separate step that refuses work before `Close`. The top-level close computes one deadline and passes it to every component's close.
+- Close order: producers first, then the loops they feed, timers and drivers last. Inside each close: refuse new work, stop, join. A loop blocked on I/O may return only through a timer.
 - A method returns an error only if it can observe closed, does I/O that can fail, or waits on a context that can end. Enqueues and releases return nothing.
 - Never start a background task from a callback another component runs; the callback enqueues on the owner, and the enqueue never blocks while the caller holds an exclusion the owner needs.
 
@@ -193,7 +194,7 @@ A unit test package stays under 60 seconds and 2 GiB under the race detector.
 - [ ] I/O reports errors, wrapped with context; no secrets in errors or logs; structured logs with readable units
 - [ ] Input validated at the boundary, reads bounded, SQL parameterized, no shell
 - [ ] No lock in a public API; locks documented and ranked; none held across blocking work; no atomics beside a lock
-- [ ] Every background task owned, cancellable and joined; one of the three lifecycle forms; seal first, one deadline
+- [ ] Every background task owned, cancellable and joined; one of the three lifecycle forms; one close call, one deadline; every sleep interruptible
 - [ ] Checks relate state, hold in every legal state and have a mutation that they catch; no metric renamed or removed
 - [ ] Unit tests through constructors, time injected, no sleeps, leak-checked, machines fuzzed, sockets on port 0
 - [ ] Serialized paths measured if touched
