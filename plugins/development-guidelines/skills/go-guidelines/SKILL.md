@@ -1,6 +1,6 @@
 ---
 name: go-guidelines
-description: Go coding rules for writing, refactoring or reviewing Go code - naming, layout (doc.go, file order, var blocks, blank lines, struct literals, field comments), interfaces, packages, results, pure vs I/O, error wrapping, slog, secrets, untrusted input, SQL, mutexes and lock scope, channels, lifecycle (New, one Close(ctx)), sealed effect unions, injected clocks, interruptible sleeps and synctest, debug assertions with a check package and build tag, metrics, runtime/trace, doc comments, table, rapid and fuzz tests, mutation proofs, port-0 listeners. Use before writing or reviewing any .go file, together with core-guidelines.
+description: Go coding rules for writing, refactoring or reviewing Go code - naming, layout (doc.go, file order, var blocks, blank lines, struct literals, field comments), interfaces, packages, results, pure vs I/O, error wrapping, slog, secrets, untrusted input, mutexes and lock scope, channels, lifecycle (New, one Close(ctx)), sealed effect unions, injected clocks, interruptible sleeps and synctest, debug assertions with a check package and build tag, metrics, runtime/trace, doc comments, table, rapid and fuzz tests, mutation proofs, port-0 listeners. Use before writing or reviewing any .go file, together with core-guidelines.
 ---
 
 # Go guidelines
@@ -69,7 +69,7 @@ Go applications of `core-guidelines`, plus Go-only rules. Every rule has a Do an
 
 - Parse into a typed value at the boundary (`parseLimit(string) (Limit, error)`).
 - Bound reads with `http.MaxBytesReader` and `io.LimitReader`.
-- SQL with `?` or `$1` placeholders through `QueryContext`; never `fmt.Sprintf` or `+`. Sort columns from a fixed map.
+- SQL follows [`sql-guidelines`](../sql-guidelines/SKILL.md), whose examples are in Go: placeholders through `QueryContext`, static query text, `rows.Close` and `rows.Err`.
 - `exec.Command(name, args...)`, never `sh -c`. User-named paths through `os.Root`. HTML through `html/template`.
 
 ## Concurrency ([examples](references/examples.md#locks))

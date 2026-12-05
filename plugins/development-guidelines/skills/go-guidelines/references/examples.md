@@ -877,32 +877,9 @@ func parseLimit(s string) (Limit, error) {
 
 	return Limit(n), nil
 }
-
-// txsBySort holds one complete, static query per allowed sort order, so no
-// query text is built at run time.
-var txsBySort = map[string]string{
-	"slot": "SELECT id, slot FROM txs WHERE addr = ? ORDER BY slot, id LIMIT ?",
-	"time": "SELECT id, slot FROM txs WHERE addr = ? ORDER BY created_at, id LIMIT ?",
-}
-
-func (s *Store) Txs(ctx context.Context, addr string, sort string, lim Limit) ([]Tx, error) {
-	q, ok := txsBySort[sort]
-	if !ok {
-		return nil, fmt.Errorf("unknown sort %q", sort)
-	}
-
-	rows, err := s.db.QueryContext(ctx, q, addr, int(lim))
-	if err != nil {
-		return nil, fmt.Errorf("txs for %s: %w", addr, err)
-	}
-	defer rows.Close()
-
-	return scanTxs(rows)
-}
 ```
 
-The full SQL rules and examples are in [`sql-guidelines`](../../sql-guidelines/SKILL.md).
-```
+SQL examples (parameters, static query text with an allowlisted sort, result sets) are in [`sql-guidelines`](../../sql-guidelines/references/examples.md).
 
 Don't: user input pasted into SQL and a shell, with no bound on the body.
 

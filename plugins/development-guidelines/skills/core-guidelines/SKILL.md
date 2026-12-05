@@ -5,7 +5,7 @@ description: Language-neutral development rules for writing, refactoring or revi
 
 # Core development guidelines
 
-New code meets every rule below, even where the surrounding file does not. Language skills (`go-guidelines`, ...) apply these rules to one language and carry Do and Don't examples.
+New code meets every rule below, even where the surrounding file does not. Language skills (`go-guidelines`, ...) apply these rules to one language and carry Do and Don't examples; [`sql-guidelines`](../sql-guidelines/SKILL.md) applies them to code that talks to a database, in any language.
 
 - Tests are code: every rule applies to test files too (layout, blank lines, naming, size caps, structure, locks, comments). The Testing section adds rules for tests; it exempts them from none of the rest.
 - Write for a reader new to the project and its domain: a component's job is obvious from its name and where it lives.
@@ -107,7 +107,7 @@ Everything from outside the process is hostile until validated: requests, peers,
 1. Validate at the boundary, once, into a typed value; inner code accepts the type, not raw strings or bytes.
 2. Allowlist what is valid; never blocklist what looks bad.
 3. Bound every read: body size, item counts, nesting depth. Check a length field before allocating from it.
-4. SQL always uses query parameters, never string building. Identifiers that cannot be parameters come from a fixed allowlist.
+4. SQL always uses query parameters, never string building. Identifiers that cannot be parameters come from a fixed allowlist. The rest of the database rules are in [`sql-guidelines`](../sql-guidelines/SKILL.md).
 5. No shell: run commands with an argument vector. Confine user-named paths to a root. Render HTML with an escaping template engine.
 
 ## Design patterns ([catalogue](references/patterns.md))
@@ -216,7 +216,7 @@ A unit test package stays under 60 seconds and 2 GiB under the race detector.
 - [ ] Pure computation apart from I/O; interfaces narrow and declared by the consumer
 - [ ] Machines free of locks, clocks, goroutines and I/O; exclusions over I/O are handles; every effect has one delivery contract and one behaviour, handled in one switch; a state diagram per machine and a sequence diagram per shell in the folder's `README.md`, matching the code
 - [ ] I/O reports errors, wrapped with context; no secrets in errors or logs; structured logs with readable units
-- [ ] Input validated at the boundary, reads bounded, SQL parameterized, no shell
+- [ ] Input validated at the boundary, reads bounded, SQL meets `sql-guidelines`, no shell
 - [ ] No lock in a public API; each lock taken only by its own type; no circular pointers; locks documented and ranked; none held across blocking work; no atomics beside a lock
 - [ ] Every background task owned, cancellable and joined; one of the three lifecycle forms; one close call, one deadline; `Close` refuses, cancels and waits for every handle ([Close](#close)); every sleep interruptible
 - [ ] Checks relate state, hold in every legal state and have a mutation that they catch; no metric renamed or removed
