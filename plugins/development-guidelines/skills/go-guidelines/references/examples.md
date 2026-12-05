@@ -1360,31 +1360,6 @@ func (m *Machine) Begin() (uint64, []Effect) {
 }
 ```
 
-## Diagrams
-
-Do: the machine's `README.md` has a state diagram; each transition is labelled with its input and, after a `/`, the effects it emits.
-
-````markdown
-<!-- gate/README.md -->
-
-# gate
-
-## Machine
-
-```mermaid
-stateDiagram-v2
-  [*] --> Free
-  Free --> Held: Acquire(w) / Grant(w)
-  Held --> Held: Acquire(w) (queued)
-  Held --> Held: Release(w) / Grant(next)
-  Held --> Free: Release(w) (queue empty) / Changed
-  Held --> Held: Deadline(w) / Expire(w)
-```
-````
-
-Do: the shell's `README.md` has a sequence diagram of each main operation, with the handle lifecycle and where the lock is held.
-
-````markdown
 ## Commands
 
 Do: an input is a value with one `Apply`; the shell runs it through one private entry.
@@ -1432,6 +1407,33 @@ func (t Turn) End() error {
 	})
 }
 ```
+
+## Diagrams
+
+Do: the machine's `README.md` has a state diagram; each transition is labelled with its input and, after a `/`, the effects it emits.
+
+````markdown
+<!-- gate/README.md -->
+
+# gate
+
+## Machine
+
+```mermaid
+stateDiagram-v2
+  [*] --> Free
+  Free --> Held: Acquire(w) / Grant(w)
+  Held --> Held: Acquire(w) (queued)
+  Held --> Held: Release(w) / Grant(next)
+  Held --> Free: Release(w) (queue empty) / Changed
+  Held --> Held: Deadline(w) / Expire(w)
+```
+````
+
+Do: the shell's `README.md` has a sequence diagram of each main operation, with the handle lifecycle and where the lock is held.
+
+````markdown
+<!-- gate/README.md -->
 
 ## Shell
 
