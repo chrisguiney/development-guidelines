@@ -137,6 +137,43 @@ func (s *Server) Close() error {
 }
 ```
 
+## Deps
+
+Do: each dependency says what it is for, how it must behave, and the contracts its type cannot express.
+
+```go
+// Deps are the Writer's collaborators. New does not take ownership of any of
+// them.
+type Deps struct {
+	// DB is the write connection batches are committed through. Writer is
+	// its only writer; the caller closes it after Writer.Close returns.
+	DB *sql.DB
+
+	// Sink receives each committed batch, in commit order. It is called from
+	// Writer's own goroutine, never concurrently, and must return promptly:
+	// a slow Sink holds back the next commit.
+	Sink Sink
+
+	// Clock times batch deadlines. Tests pass a fake; nil is not allowed.
+	Clock Clock
+
+	// Logger gets the component attribute added by New. It must be safe for
+	// concurrent use.
+	Logger *slog.Logger
+}
+```
+
+Don't: fields with no comment, or a comment that only repeats the type. The reader cannot tell who closes `DB`, whether `Sink` may block, or whether `Clock` may be nil.
+
+```go
+type Deps struct {
+	DB     *sql.DB      // the database
+	Sink   Sink         // the sink
+	Clock  Clock
+	Logger *slog.Logger
+}
+```
+
 ## Handles
 
 Do: holding the handle is the proof of the exclusion.
