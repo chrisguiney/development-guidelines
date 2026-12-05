@@ -215,9 +215,22 @@ type Permit struct {
 }
 
 // StartWrite waits for the write permit. On error there is no permit.
+//
+// The caller must end the permit on every path, immediately after a
+// successful start:
+//
+//	p, err := g.StartWrite(ctx)
+//	if err != nil {
+//		return err
+//	}
+//	defer p.End()
+//
+// A held permit blocks every other writer and blocks Close. While holding
+// it, the caller must not wait on anything that waits for a permit.
 func (g *Gate) StartWrite(ctx context.Context) (Permit, error)
 
-// End returns the permit. It never waits.
+// End returns the permit. It never waits, never panics, and is safe to call
+// more than once and from a defer: only the first call does anything.
 func (p Permit) End()
 
 // flush needs the permit, so it cannot run without one.
@@ -227,6 +240,58 @@ func (g *Gate) flush(p Permit, b Batch) error
 // for its End. If ctx ends first it logs the permits still held and keeps
 // waiting; it returns only when none is outstanding.
 func (g *Gate) Close(ctx context.Context) error
+```
+
+Every caller that takes a permit has a test of each way out, checking that no permit is left held:
+
+```go
+func TestFlushEndsPermitOnEveryPath(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		sink    sink
+		wantErr error
+	}{
+		{"success", okSink{}, nil},
+		{"sink error", failingSink{}, errSink},
+		{"cancelled", blockingSink{}, context.Canceled},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				g := gate.New()
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+
+				// The cancelled case is ended mid-flush, so that the early
+				// return is the path under test.
+				if tc.name == "cancelled" {
+					go func() {
+						synctest.Wait()
+						cancel()
+					}()
+				}
+
+				err := flushOnce(ctx, g, tc.sink)
+				require.ErrorIs(t, err, tc.wantErr)
+
+				// Whatever the outcome, the permit is back, so that the
+				// next writer is not blocked by a forgotten End.
+				require.Zero(t, g.Outstanding())
+			})
+		})
+	}
+}
+```
+
+Don't: a `Start` whose doc says nothing about ending the handle, an `End` that panics on a second call, and an interface that passes the handle on without repeating the obligation.
+
+```go
+// StartWrite returns a write permit.
+func (g *Gate) StartWrite(ctx context.Context) (Permit, error)
+
+// Committer commits under a permit.
+type Committer interface {
+	StartCommit() (Permit, bool)
+}
 ```
 
 `Close` returns only with zero outstanding handles, and `End` after `Close` touches nothing:
