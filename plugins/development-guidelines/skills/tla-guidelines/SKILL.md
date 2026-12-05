@@ -1,11 +1,23 @@
 ---
 name: tla-guidelines
-description: TLA+ and TLC rules for modelling real code (Go services in particular) - model-first defect workflow (Bug and Fixed configs before any code or test), modelling goroutines, channels (capacity, blocking, close, select with default), mutexes, wait groups, timers and context cancellation as well as state transitions, deadlock and liveness checking without masks, bounded queues, refinement and interface specs for composition, TLC performance (workers, symmetry soundness, split safety and liveness configs, atomicity, construct-don't-filter, views), running TLC safely (heap caps, one run at a time), verification discipline (every Bug config fails on its named property, every invariant has a mutation, no vacuous passes, verdicts unchanged after optimisation), trace export and corpus replay against the code (action variable under VIEW, projected corpora, settled steps, replay verdicts and rulings) and keeping models traceable to code (pinned commits, drift tables). Use before writing, extending, optimising or reviewing any .tla spec or .cfg file, together with core-guidelines.
+description: TLA+ and TLC rules for modelling real code, Go services in particular: model-first defects, concurrency and lifecycle, deadlock and liveness, TLC performance and safe runs, verification discipline, and trace export and corpus replay. Use before writing, extending, optimising or reviewing any .tla spec or .cfg file, together with core-guidelines.
 ---
 
 # TLA+ guidelines
 
 TLA+ applications of `core-guidelines`, plus rules that exist only for specifications. Every rule has a Do and Don't example in [references/examples.md](references/examples.md); read the section that matches the work in hand. Examples model Go; the same shapes apply to any language with threads and channels.
+
+The sections cover:
+
+- the model-first defect workflow: `Bug` and `Fixed` configs before any code or test;
+- traceability: pinned commits, per-action line references, drift tables;
+- concurrency, not just state: goroutines, channels (capacity, blocking, close, `select` with `default`), mutexes, wait groups, handles and `Close`, timers and context cancellation;
+- deadlock and liveness checked without masks, with deliberate fairness, and bounded queues;
+- composition through refinement and interface specs;
+- TLC performance: workers, small configs, symmetry soundness, split safety and liveness configs, atomicity, construct-don't-filter, justified views;
+- running TLC safely: heap caps, one run at a time, separate temp directories;
+- verification discipline: every Bug config fails on its named property, every invariant has a mutation, no vacuous passes, verdicts unchanged after optimisation;
+- trace export and corpus replay: an action variable under `VIEW`, projected corpora, settled steps, replay verdicts and rulings.
 
 A model earns its keep by finding the interleaving a human would not. Everything below serves that: model what can actually interleave, check it without hiding results, keep it fast enough to run, and keep it honest about which code it describes.
 
