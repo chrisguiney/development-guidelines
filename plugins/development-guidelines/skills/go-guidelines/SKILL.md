@@ -65,6 +65,7 @@ Go applications of `core-guidelines`, plus Go-only rules. Every rule has a Do an
 ## Errors ([examples](references/examples/errors-and-input.md#errors))
 
 - A function that does I/O returns `error`. No `panic`, no `_ =` on an I/O error, no log-and-continue.
+- **A non-nil error means every other result is indeterminate and is not used.** The caller checks the error first and reads no other result when it is set: not to log it, not as a partial answer, not as a default. The callee returns zero values with an error, and doesn't put work it did into the other results. An outcome the caller must act on, such as a partial batch or a state change that happened anyway, is a result, not an error. The one exception is a standard contract that says otherwise, such as `io.Reader`'s `n`; implement it as documented, and say so on the method ([examples](references/examples/errors-and-input.md#results-with-an-error)).
 - Wrap with `fmt.Errorf("load key %s: %w", id, err)`; `%w` keeps `errors.Is` and `errors.As` working. A bare `return err` loses which call failed.
 - Types holding secrets implement `String`, `GoString`, `Format`, `MarshalJSON` and `LogValue` to redact.
 - Never log an error that `errors.Is(err, context.Canceled)`: return it and stay quiet. `context.DeadlineExceeded` is a timeout and is logged or returned like any other failure ([examples](references/examples/errors-and-input.md#cancellation)).

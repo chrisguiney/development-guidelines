@@ -54,6 +54,61 @@ func (s *Store) Load(id string) Key {
 return err // which call failed, and on what?
 ```
 
+## Results with an error
+
+Do: the callee returns zero values with its error; the caller reads nothing else once the error is set. A step that happened is reported as a result, not an error.
+
+```go
+// Begin starts a batch on sel's connection. It returns the step's effects,
+// and ErrClosed, with no effects, once the machine is closed. A connection
+// a fork candidate claims is an outcome: Started.Claimed is set.
+func (m *Machine) Begin(sel Selection, now time.Time) (Started, error) {
+	// If the machine is closed, then nothing changes, so that the caller
+	// may discard everything but the error.
+	if m.closed {
+		return Started{}, ErrClosed
+	}
+
+	return m.begin(sel, now), nil
+}
+
+started, err := m.Begin(sel, now)
+if err != nil {
+	return fmt.Errorf("begin batch: %w", err)
+}
+
+eval(started.Effects)
+```
+
+Don't: return work alongside an error, so that every caller must know which results still count.
+
+```go
+// Begin returns the effects to perform, which are set even with ErrClaimed.
+func (m *Machine) Begin(sel Selection, now time.Time) ([]Effect, error) {
+	if m.claimed(sel) {
+		m.consume(sel)
+		return m.publish(), ErrClaimed
+	}
+	...
+}
+
+out, err := m.Begin(sel, now)
+eval(out) // runs effects the caller cannot tell apart from a refusal's
+if err != nil && !errors.Is(err, ErrClaimed) {
+	return err
+}
+```
+
+Don't: read another result before the error, or use one as a fallback.
+
+```go
+n, err := strconv.Atoi(s)
+log.Info("parsed", "n", n) // n is meaningless when err is set
+if err != nil {
+	n = 0
+}
+```
+
 ## Cancellation
 
 Do: return a cancellation without logging it; log a failure of one job and go on; return a fatal failure to the group that runs the loop ([goroutine failure](concurrency.md#goroutine-failure)).
