@@ -147,6 +147,7 @@ Reach for a recognised pattern when the problem is the one it solves, and name i
     3. a loop its caller drives: a blocking pull method (`Next(ctx)`).
 
   No separate `Start` after the constructor.
+- **No handle outlives its shell's `Close`.** A handle is ended by its owner before `Close`, or ended or invalidated by `Close`. When `Close` returns every handle is finished, and a later `End()` is a no-op or returns the closed error without touching released state.
 - One call manages shutdown: no separate step that refuses work before `Close`. The top-level close computes one deadline and passes it to every component's close.
 - Close order: producers first, then the loops they feed, timers and drivers last. Inside each close: refuse new work, stop, join. A loop blocked on I/O may return only through a timer.
 - A method returns an error only if it can observe closed, does I/O that can fail, or waits on a context that can end. Enqueues and releases return nothing.
@@ -200,11 +201,11 @@ A unit test package stays under 60 seconds and 2 GiB under the race detector.
 - [ ] Names short and plain; no umbrella or `-erer` names; each type has one responsibility
 - [ ] Methods grouped by type, constructors under their type, free functions last; steps separated by blank lines; values built once, complete; every field documented
 - [ ] Pure computation apart from I/O; interfaces narrow and declared by the consumer
-- [ ] Machines free of locks, clocks, goroutines and I/O; exclusions over I/O are handles; every effect classed and handled in one switch; a state diagram per machine and a sequence diagram per shell in the folder's `README.md`, matching the code
+- [ ] Machines free of locks, clocks, goroutines and I/O; exclusions over I/O are handles; every effect classed and handled in one switch; a state diagram per machine and a sequence diagram per shell in the folder's `README.md` (handles end before `Close` returns), matching the code
 - [ ] I/O reports errors, wrapped with context; no secrets in errors or logs; structured logs with readable units
 - [ ] Input validated at the boundary, reads bounded, SQL parameterized, no shell
 - [ ] No lock in a public API; each lock taken only by its own type; no circular pointers; locks documented and ranked; none held across blocking work; no atomics beside a lock
-- [ ] Every background task owned, cancellable and joined; one of the three lifecycle forms; one close call, one deadline; every sleep interruptible
+- [ ] Every background task owned, cancellable and joined; one of the three lifecycle forms; one close call, one deadline; no handle outstanding when `Close` returns; every sleep interruptible
 - [ ] Checks relate state, hold in every legal state and have a mutation that they catch; no metric renamed or removed
 - [ ] Unit tests through constructors, time injected, no sleeps, leak-checked, machines fuzzed, sockets on port 0
 - [ ] Serialized paths measured if touched

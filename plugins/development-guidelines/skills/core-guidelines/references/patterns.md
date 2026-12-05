@@ -15,7 +15,7 @@ Also known as sans-I/O design. Suits a subsystem whose state many callers change
 3. **Split by independent sets of state.** Two sets joined by a couple of rules are two machines, and the rules live in the coordinator. Children never know their parent or siblings; the parent applies its children's effects.
 4. **Views.** Each machine exposes a view: a plain-data copy of what readers and cross-machine invariants need, comparable for equality. The coordinator's view composes its children's.
 5. **Cross-goroutine state inside an otherwise confined component** gets its own small shell; the rest stays a value owned by its goroutine.
-6. **Diagrams in the folder's `README.md`.** A machine's folder has a Mermaid `stateDiagram-v2`: every state, and every transition labelled with the input that causes it (and the effects it emits, where that helps). A shell's folder has a Mermaid `sequenceDiagram`: the participants (callers, the shell, its machines, goroutines and workers, external ports) and the message order of its main operations, including the handle lifecycle (`Start`/`End`, `Close(ctx)`) and where the lock is held. Where a machine and its shell share a folder, the README holds both. A change that adds or removes a state, input, transition, participant or message updates the diagram in the same commit.
+6. **Diagrams in the folder's `README.md`.** A machine's folder has a Mermaid `stateDiagram-v2`: every state, and every transition labelled with the input that causes it (and the effects it emits, where that helps). A shell's folder has a Mermaid `sequenceDiagram`: the participants (callers, the shell, its machines, goroutines and workers, external ports) and the message order of its main operations, including the handle lifecycle (`Start`/`End`, `Close(ctx)`, with every handle ending before `Close` returns) and where the lock is held. Where a machine and its shell share a folder, the README holds both. A change that adds or removes a state, input, transition, participant or message updates the diagram in the same commit.
 
 ### Effects (the command pattern)
 
@@ -47,6 +47,7 @@ An obligation that outlives one call, such as an exclusion, a pin or a reservati
 - Holding the handle is the proof. A function that needs the exclusion takes the handle as a parameter: no `...Locked` functions, no held flags, no re-entrant `Start`.
 - A handle may point at the shell that issued it. That is not a cycle: neither the shell nor its machines keep a pointer to the handle. They track the obligation by an identifier (a ticket) in machine state.
 - An exclusion that spans I/O is machine state (a turn, a permit, a pin), never the shell lock. The shell may unlock before it performs effects; it never gives up the exclusion before the last acknowledged step.
+- A handle never outlives its shell's `Close(ctx)`. `Close` refuses new handles first, then waits for outstanding ones to end (bounded by `ctx`) or ends them itself where their work can be abandoned safely; if `ctx` ends first, its error names the handles still outstanding. When `Close` returns none is outstanding, and a later `End()` is a no-op or returns the closed error.
 - Dropped handles are found by an idle check at test cleanup and a static rule that every `Start` has an `End` on every path.
 
 ## 3. Turns, permits and pins

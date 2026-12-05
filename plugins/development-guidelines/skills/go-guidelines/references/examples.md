@@ -1200,7 +1200,39 @@ func (p Permit) End()
 
 // flush needs the permit, so it cannot run without one.
 func (g *Gate) flush(p Permit, b Batch) error
+
+// Close refuses new permits, then waits for the outstanding one to end. When
+// it returns no permit is outstanding; if ctx ends first the error names the
+// permits still held.
+func (g *Gate) Close(ctx context.Context) error
 ```
+
+`Close` returns only with zero outstanding handles, and `End` after `Close` touches nothing:
+
+```go
+func TestGateCloseWaitsForPermit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		g := gate.New()
+		p, err := g.StartWrite(t.Context())
+		require.NoError(t, err)
+
+		done := make(chan error)
+		go func() { done <- g.Close(t.Context()) }()
+		synctest.Wait()
+		require.Equal(t, 1, g.Outstanding())
+
+		p.End()
+		require.NoError(t, <-done)
+		require.Zero(t, g.Outstanding())
+
+		p.End() // no-op after Close
+		_, err = g.StartWrite(t.Context())
+		require.ErrorIs(t, err, gate.ErrClosed)
+	})
+}
+```
+
+Mutation: have `Close` return without waiting; the test fails on `Outstanding`. In the model this is `NoHandleAfterClose`.
 
 Don't: a flag or a naming convention stands in for the exclusion.
 

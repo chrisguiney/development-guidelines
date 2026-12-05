@@ -80,7 +80,7 @@ Go applications of `core-guidelines`, plus Go-only rules. Every rule has a Do an
 
 A component has one of three forms, chosen by what it owns:
 
-1. **Owns goroutines**: `New` starts them. `Close(ctx context.Context) error` is the only shutdown method: it refuses new work first (later calls return `ErrClosed`), then stops and joins them, and when `ctx` ends first returns an error naming what it was still waiting on.
+1. **Owns goroutines**: `New` starts them. `Close(ctx context.Context) error` is the only shutdown method: it refuses new work first (later calls return `ErrClosed`), then stops and joins them, and when `ctx` ends first returns an error naming what it was still waiting on. When `Close` returns, no handle it issued is outstanding: it waits for them (bounded by `ctx`) or ends them, and a later `End()` is a no-op.
 2. **Owns none**: handles only (`Start...` returns a value with `End()`); no lifecycle methods.
 3. **A loop its caller drives**: a blocking pull method, `Next(ctx context.Context) (T, error)`.
 
@@ -92,8 +92,8 @@ A component has one of three forms, chosen by what it owns:
 Go forms of the patterns in `core-guidelines` (catalogue: its `references/patterns.md`).
 
 - **Functional core, imperative shell**: a machine's effects are a sealed union, an interface annotated `//sumtype:decl` with an unexported marker method, one struct per effect, each documenting its class. The `gochecksumtype` linter then rejects a non-exhaustive switch. The shell handles every effect in one exhaustive type switch. `View()` returns a value type with an `Equal(View) bool` method, which `go-cmp` uses.
-- **Diagrams**: the package `README.md` holds a `stateDiagram-v2` for each machine (inputs as transition labels, effects after a `/`) and a `sequenceDiagram` for each shell (lock held shown with `rect` or a note); `doc.go` links to it ([examples](references/examples.md#diagrams)).
-- **Handles**: a small value with a pointer to the shell that issued it and an `End()` method. Neither the shell nor its machines keep a pointer to the handle; they track it by ticket, so there is no cycle. A function that needs the exclusion takes the handle as a parameter ([examples](references/examples.md#handles)).
+- **Diagrams**: the package `README.md` holds a `stateDiagram-v2` for each machine (inputs as transition labels, effects after a `/`) and a `sequenceDiagram` for each shell (lock held shown with `rect` or a note; handles end before `Close` returns); `doc.go` links to it ([examples](references/examples.md#diagrams)).
+- **Handles**: a small value with a pointer to the shell that issued it and an `End()` method. Neither the shell nor its machines keep a pointer to the handle; they track it by ticket, so there is no cycle. A handle is ended before its shell's `Close` returns, and `End()` after `Close` touches nothing. A function that needs the exclusion takes the handle as a parameter ([examples](references/examples.md#handles)).
 - **Ports and adapters**: interfaces declared in the consuming package, passed to `New`; no exported setters.
 - **Strategy by descriptor**: a `switch` on a variant (version, era, backend) inside logic becomes a descriptor struct per variant with function fields.
 - **Broadcast wake**: one `chan struct{}` field replaced under the lock and closed after `Unlock`; a waiter reads its condition and the channel in one locked method, then selects on it with `ctx.Done()`.

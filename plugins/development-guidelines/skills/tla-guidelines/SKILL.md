@@ -35,6 +35,7 @@ A model earns its keep by finding the interleaving a human would not. Everything
 - A channel closed and replaced to wake waiters ("broadcast") is a generation counter; a waiter that read the old generation and the closer are separate steps, so lost wakeups are reachable ([examples](references/examples.md#broadcast)).
 - A mutex is an explicit holder. Split the critical section into steps only where something inside it can block (a channel send, a wait, a call that takes another lock); keep it one step otherwise ([examples](references/examples.md#locks)).
 - A wait group is a counter with `Add`, `Done` and `Wait` enabled at zero. Joins matter: model goroutine exit, and check that nothing outlives the owner that should have joined it.
+- Model handles as counted obligations: `Close` is enabled only once new handles are refused, and `Close` returning requires zero outstanding handles (property `NoHandleAfterClose`). Give it a mutation that leaves one outstanding and check it is caught.
 - Timers and timeouts fire nondeterministically once armed; don't model wall-clock time unless an ordering of deadlines is the bug.
 - Context cancellation is a flag every blocked step can observe; a step that cannot observe it is a step that can block forever.
 - Bound every queue as the code bounds it. An unbounded model queue hides the deadlock where a lock is held across a send to a full queue ([examples](references/examples.md#bounded-queues)).
