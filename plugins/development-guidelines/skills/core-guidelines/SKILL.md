@@ -62,6 +62,7 @@ A change either refactors or changes behaviour, never both. Mixed together, a re
 - No `-erer` names. A name must not suggest another concept: `st` for a step reads as state.
 - Module and package names are one plain word; no `utils`, `common` or two words run together.
 - Name a function for the one thing it does.
+- A function that does work (mutates, translates, records, performs) is named with a verb: `applyTurnEffects`, `recordRequest`, `liftSettles`. A noun or past participle (`turnEffects`, `admitted`, `settles`) reads as an accessor, and nouns are kept for accessors that return state (`View`, `Generations`).
 
 ## Size
 
@@ -198,7 +199,7 @@ A unit test package stays under 60 seconds and 2 GiB under the race detector.
 - [ ] Design re-read against head; unverified points stated
 - [ ] No function over 80 lines, nested deeper than 3 levels, or with more than 2 results; no new allowance entry
 - [ ] Member, method and dependency caps met; fields all exported or all unexported; dependencies a DAG
-- [ ] Names short and plain; no umbrella or `-erer` names; each type has one responsibility
+- [ ] Names short and plain; no umbrella or `-erer` names; functions that do work start with a verb; each type has one responsibility
 - [ ] Methods grouped by type, constructors under their type, free functions last; steps separated by blank lines; values built once, complete; every field documented
 - [ ] Pure computation apart from I/O; interfaces narrow and declared by the consumer
 - [ ] Machines free of locks, clocks, goroutines and I/O; exclusions over I/O are handles; every effect classed and handled in one switch; a state diagram per machine and a sequence diagram per shell in the folder's `README.md` (handles end before `Close` returns), matching the code

@@ -75,6 +75,22 @@ type CacheEntryStorageManager struct{ ... }
 func (m *CacheEntryStorageManager) PutCacheEntryIntoStore(newCacheEntryToStore CacheEntry) error
 ```
 
+
+Do: a function that does work starts with a verb; nouns are for accessors.
+
+```go
+func (m *Machine) applyTurnEffects(fx []turns.Effect) []Effect
+func (m *Machine) recordRequest(t turns.Ticket, fx []turns.Effect) []Effect
+func (m *Machine) View() View
+```
+
+Don't: a noun or participle that reads as a getter but mutates state.
+
+```go
+func (m *Machine) turnEffects(fx []turns.Effect) []Effect
+func (m *Machine) requested(t turns.Ticket, fx []turns.Effect) []Effect
+```
+
 ## Functions
 
 Do: guard clauses keep the happy path at one level.
@@ -1143,6 +1159,51 @@ type Effect any
 func (m *Machine) Release(id ID, notify func(ID)) {
 	next := m.pop()
 	notify(next) // the caller's code runs inside the shell's critical section
+}
+```
+
+### Child effects
+
+Do: one translator per child, called by every input that steps it; a dropped effect goes through one helper that says why.
+
+```go
+// Begin opens a transition for a new writer.
+func (m *Machine) Begin() (uint64, []Effect) {
+	id := m.enqueue(writer{})
+	out := m.applyPinEffects(m.pins.WriterRequest(id, pins.Instant), nil)
+	m.verify()
+
+	return id, out
+}
+
+// openTransition admits writer id. The publish machine's Settle is dropped:
+// no generation stands while a transition is open, so readers have nothing
+// to observe until Finish.
+func (m *Machine) openTransition(id uint64) {
+	delete(m.writers, id)
+	fx := m.publish.Begin()
+	check.Post(onlySettles(fx), "opening a transition only settles")
+}
+```
+
+Don't: a second inline switch over the child's effects, and a child call whose effects vanish.
+
+```go
+func (m *Machine) Begin() (uint64, []Effect) {
+	id := m.enqueue(writer{})
+	var out []Effect
+	for _, e := range m.pins.WriterRequest(id, pins.Instant) {
+		switch e := e.(type) {
+		case pins.Granted:
+			delete(m.writers, id)
+			m.publish.Begin()
+			out = append(out, WriterAdmitted{ID: id})
+		case pins.Park:
+			out = append(out, WriterParked{ID: e.ID})
+		}
+	}
+
+	return id, out
 }
 ```
 
