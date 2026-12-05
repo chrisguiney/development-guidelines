@@ -375,6 +375,45 @@ func (m *Machine) Finish() ([]Effect, error) {
 }
 ```
 
+
+Do: the lock prologue, each block and the final return stand apart.
+
+```go
+func (s *Shell) pending(t turns.Ticket) <-chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.m.Holds(t) {
+		return nil
+	}
+
+	return s.changed
+}
+
+func (s *Shell) swap(ch *chan struct{}) chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	old := *ch
+	*ch = make(chan struct{})
+
+	return old
+}
+```
+
+Don't: the prologue, the condition and the return run together.
+
+```go
+func (s *Shell) pending(t turns.Ticket) <-chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.m.Holds(t) {
+		return nil
+	}
+	return s.changed
+}
+```
+
 ### Comment spacing
 
 Do: a blank line before each comment, except the block's first line.
