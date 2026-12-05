@@ -482,17 +482,35 @@ s.mu.Unlock()
 s.tip.Publish(next)
 ```
 
-Do: the diagram sits in the package doc comment, in `doc.go`.
+Do: the diagram sits in the package's `README.md`; `doc.go` links to it.
 
-````go
+````markdown
+<!-- writer/README.md -->
+## Data flow
+
+```mermaid
+flowchart LR
+  apply --> writer --> db[(database)]
+  rollback --> writer
+```
+````
+
+```go
 // doc.go
 
+// Package writer owns the single database write connection. Its data flow is
+// drawn in README.md.
+package writer
+```
+
+Don't: a Mermaid diagram in a doc comment, which godoc shows as raw text.
+
+````go
 // Package writer owns the single database write connection.
 //
 //	```mermaid
 //	flowchart LR
 //	  apply --> writer --> db[(database)]
-//	  rollback --> writer
 //	```
 package writer
 ````

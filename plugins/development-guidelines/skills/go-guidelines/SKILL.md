@@ -163,7 +163,7 @@ Traces ([examples](references/examples/observability.md#traces)):
 ## Comments ([examples](references/examples/layout.md#comments))
 
 - Doc comments on every exported identifier.
-- Mermaid diagrams go in the package doc comment in `doc.go`, or in the doc comment of the type they describe. The exceptions are a machine's `stateDiagram-v2` and a shell's `sequenceDiagram`, which go in the package's `README.md`.
+- Every Mermaid diagram goes in the package's `README.md`, never in a doc comment: godoc does not render Mermaid, so a diagram in a comment is noise to every reader of the code. `doc.go` links to the README. This covers component structure, lock order and data flow as well as a machine's `stateDiagram-v2` and a shell's `sequenceDiagram`. The README changes in the same commit as the code it draws.
 - Specification links name the section and a pinned version.
 
 ## Testing ([examples](references/examples/testing.md#testing))

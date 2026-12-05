@@ -221,7 +221,7 @@ What gets modelled depends on whether the code has state over time.
 - Public API gets proper doc comments.
 - **Link to the specification** the code implements (RFC, CIP, protocol or format spec, formal model, upstream source file), to the section, at a pinned version where the spec changes over time.
 - Don't cite an issue or pull request as a stand-in for the reason. A citation is fine in addition, for history on a problem that keeps coming back.
-- Draw component structure, lock order and data flow as Mermaid in the source file the diagram describes, so it changes with the code. The exceptions are a state machine's state diagram and a shell's sequence diagram, which live in the folder's `README.md` (see Design patterns).
+- Draw component structure, lock order, data flow, state machines and shell sequences as Mermaid in the folder's `README.md`, never in source comments, and change it in the same commit as the code it draws. The package documentation links to it.
 
 ## Testing
 
