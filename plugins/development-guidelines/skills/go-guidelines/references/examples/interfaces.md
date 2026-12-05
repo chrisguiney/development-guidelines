@@ -73,6 +73,35 @@ type BatchManager interface {
 }
 ```
 
+## Method contracts
+
+Do: each method states what an implementation must do, and what the caller must do that the signature cannot say.
+
+```go
+// Store holds applied blocks, keyed by point.
+type Store interface {
+	// Get returns the block at p, or ErrNotFound if none is stored there.
+	// It is safe for concurrent use and does not block on writers. The
+	// caller must not modify the returned block: it may be shared.
+	Get(ctx context.Context, p Point) (Block, error)
+
+	// Iter returns the blocks from p onward, in slot order. The caller
+	// must Close the iterator, and must not call Put on this store until
+	// it has: the iterator holds the store's read snapshot.
+	Iter(ctx context.Context, p Point) (Iterator, error)
+}
+```
+
+Don't: the interface is documented but its methods are not, so each implementer and caller has to guess the contract from one implementation.
+
+```go
+// Store holds applied blocks.
+type Store interface {
+	Get(ctx context.Context, p Point) (Block, error)
+	Iter(ctx context.Context, p Point) (Iterator, error)
+}
+```
+
 ## One-method interfaces
 
 Do: aim for one behaviour per interface, after the `io` package; a wider contract is composed, and one type implements several small interfaces. An interface the consumer uses as a unit may keep two or three methods.

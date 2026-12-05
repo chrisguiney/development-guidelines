@@ -579,6 +579,43 @@ s.mu.Unlock()
 s.tip.Publish(next)
 ```
 
+## Constants
+
+Do: each constant says what it represents and what it is for; a chosen value says why.
+
+```go
+const (
+	// nearTipTimeout bounds one block-fetch batch near the tip, where a
+	// block is due every 20s on average. Five seconds leaves room for a
+	// slow peer while a stalled one is dropped before the next block.
+	nearTipTimeout = 5 * time.Second
+
+	// maxBatchBlocks caps the blocks requested in one batch, so that a
+	// peer's reply is bounded in memory before any block is checked.
+	maxBatchBlocks = 500
+)
+
+// Level is how strongly a turn holds the tip.
+type Level uint8
+
+const (
+	// Read lets the holder read the tip; any number hold it at once.
+	Read Level = iota
+
+	// Write lets the holder change the tip; it excludes every other turn.
+	Write
+)
+```
+
+Don't: no comment, or one that repeats the name.
+
+```go
+const nearTipTimeout = 5 * time.Second
+
+// maxBatchBlocks is the max batch blocks.
+const maxBatchBlocks = 500
+```
+
 Do: the diagram sits in the package's `README.md`; `doc.go` links to it.
 
 ````markdown
