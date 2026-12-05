@@ -491,7 +491,7 @@ func (m *Machine) PublishDone(id uint64) ([]Effect, error) {
 }
 ```
 
-Do: a conditional step reads "If <condition>, then <effect>, in order to <goal>", and the goal is the real stake.
+Do: a conditional step reads "If <condition>, then <effect>, so that <goal>", and the goal is the real stake.
 
 ```go
 func (s *Set[K]) Park(k K) <-chan error {
@@ -508,8 +508,8 @@ func (s *Set[K]) Park(k K) <-chan error {
 	check.Pre(!e.parked, "a waiter parks once")
 	e.parked = true
 
-	// If the wake already came, both sides are done with the entry, so drop
-	// it in order to keep the map bounded: keys are never reused.
+	// If the wake already came, both sides are done with the entry; drop it
+	// so that the map stays bounded, since keys are never reused.
 	if e.woken {
 		delete(s.entries, k)
 	}
