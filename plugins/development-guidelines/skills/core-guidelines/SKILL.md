@@ -122,11 +122,12 @@ Reach for a recognised pattern when the problem is the one it solves, and name i
 7. **Snapshot publication**: readers read an immutable published snapshot and recheck its version at use.
 8. **Generations**: optimistic concurrency; work revalidates the generation it started under.
 9. **Broadcast wake**: one shared change signal, swapped under the lock and fired after it.
-10. **Transactional outbox**: post-commit steps recorded with the change, run in order, idempotent.
-11. **Publish and subscribe**: publish after unlock; every subscription states its full policy.
-12. **Single owner**: each loop has one owner; others enqueue on it; a caller-paced loop is a pull method.
-13. **Lock hierarchy**: ranked locks acquired in ascending order, checked as data.
-14. **Reference model**: behaviour stated once in a model and checked against the code by property tests and trace replay.
+10. **Wait set**: one channel per parked waiter, with explicit park, wake and withdraw; a wake before the park is kept; empty at Close.
+11. **Transactional outbox**: post-commit steps recorded with the change, run in order, idempotent.
+12. **Publish and subscribe**: publish after unlock; every subscription states its full policy.
+13. **Single owner**: each loop has one owner; others enqueue on it; a caller-paced loop is a pull method.
+14. **Lock hierarchy**: ranked locks acquired in ascending order, checked as data.
+15. **Reference model**: behaviour stated once in a model and checked against the code by property tests and trace replay.
 
 ## Concurrency ([details](references/concurrency.md))
 

@@ -101,6 +101,7 @@ Go forms of the patterns in `core-guidelines` (catalogue: its `references/patter
 - **Ports and adapters**: interfaces declared in the consuming package, passed to `New`; no exported setters.
 - **Strategy by descriptor**: a `switch` on a variant (version, era, backend) inside logic becomes a descriptor struct per variant with function fields.
 - **Broadcast wake**: one `chan struct{}` field replaced under the lock and closed after `Unlock`; a waiter reads its condition and the channel in one locked method, then selects on it with `ctx.Done()`.
+- **Wait set**: a small type holding `map[key]` entries of a channel and a woken flag, with no mutex of its own (its owner calls it under the owner's lock): `park(k) <-chan struct{}`, `wake(k) chan struct{}` (closed by the owner after `Unlock`), `withdraw(k)`, each asserting the key's state with `check`. The waiter selects on its channel with `ctx.Done()` and withdraws through the owner's normal input on cancellation.
 - **Single owner**: a pull method `Next(ctx context.Context) (T, error)` where the caller paces the loop.
 
 ## Time ([examples](references/examples.md#clock))

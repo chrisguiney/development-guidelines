@@ -108,14 +108,24 @@ A counter that changes on every invalidating event. Work that started under one 
 
 Waiters wait on one shared change signal instead of a channel each. After the input that changed the state, the owner swaps in a fresh signal, then fires the old one once the lock is released. A waiter rechecks its condition and takes the current signal in one hold, so a change between the two cannot be lost.
 
-## 10. Transactional outbox (post-commit steps)
+## 10. Wait set (a wake per waiter)
+
+When each grant names its waiter (a ticket, a writer id), keep one channel per parked waiter instead of a broadcast. The wait set is its own structure, used under the owner's lock, with explicit operations:
+
+- **park(key)** returns the waiter's channel. A wake that already arrived for the key returns a closed channel, so a grant evaluated before the waiter parks is not lost.
+- **wake(key)** returns the channel for the owner to close after the lock is released; if the waiter has not parked yet, the wake is recorded.
+- **withdraw(key)** removes a waiter that stopped waiting (abandoned, refused, cancelled).
+
+Each key is parked once and woken at most once, and both are asserted. A grant answered at once creates no entry. The set is empty when the owner closes, and its Close checks that. Use a broadcast wake when every waiter must recheck shared state; use a wait set when the machine's effects already name who was granted.
+
+## 11. Transactional outbox (post-commit steps)
 
 Side effects that must follow a durable change, such as events, cache updates or deletes, are recorded with the change and run after the commit, in recorded order. An interrupted run is completed from the record on restart.
 
 - Record the intent before the first irreversible step; clear it after the last.
 - The steps after commit are idempotent, because recovery may run one again.
 
-## 11. Publish and subscribe
+## 12. Publish and subscribe
 
 Components that react to another's changes subscribe to events rather than being called directly.
 
@@ -123,18 +133,18 @@ Components that react to another's changes subscribe to events rather than being
 - Each subscription states its policy when its buffer is full: block, drop, or coalesce.
 - An event carries what happened, not instructions for the receiver.
 
-## 12. Single owner (active object)
+## 13. Single owner (active object)
 
 Each background loop has one owner that starts it, stops it and joins it. Other components hand it work by enqueueing on the owner, never by starting goroutines of their own.
 
 - The enqueue never blocks while the caller holds an exclusion the owner's loop needs.
 - A loop whose pace the caller sets is a blocking pull method (`Next(ctx)`), an iterator the caller drives, instead of a goroutine.
 
-## 13. Lock hierarchy
+## 14. Lock hierarchy
 
 Every lock has a rank, and every code path acquires in ascending rank. The rank list is data: a table test checks every program against it, and a debug check runs at each acquire. Leaf locks call nothing outside their type. Only the owning type takes its lock.
 
-## 14. Reference model (model-based testing)
+## 15. Reference model (model-based testing)
 
 The behaviour that matters is stated once in a small model, either a formal specification or a reference implementation in the test, and the real code is checked against it.
 
