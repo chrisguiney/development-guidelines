@@ -217,7 +217,7 @@ What gets modelled depends on whether the code has state over time.
 
 ## Comments and documentation
 
-- Comment why: an invariant, a non-obvious algorithm, a gotcha. Each major block of a function body carries a brief comment saying why it runs and to what end; one line where one line will do. Delete comments that restate the code, label a block with what it does instead of why, or narrate history.
+- Comment why: an invariant, a non-obvious algorithm, a gotcha. Each major block of a function body carries a brief comment saying why it runs and to what end; one line where one line will do. A conditional step's comment says what the step accomplishes and why only that branch does it. Delete comments that restate the code, label a block with what it does instead of why, or narrate history.
 - Public API gets proper doc comments.
 - **Link to the specification** the code implements (RFC, CIP, protocol or format spec, formal model, upstream source file), to the section, at a pinned version where the spec changes over time.
 - Don't cite an issue or pull request as a stand-in for the reason. A citation is fine in addition, for history on a problem that keeps coming back.

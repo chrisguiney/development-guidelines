@@ -168,7 +168,7 @@ Traces ([examples](references/examples/observability.md#traces)):
 ## Comments ([examples](references/examples/layout.md#comments))
 
 - Doc comments on every exported identifier.
-- **Each major block or statement in a function body gets a brief comment: why it has to happen, and to what end.** A step group, a child call, a self-check, a lock, a loop, a branch that changes the outcome. One line, two at most; never what the code already says. A body of one obvious step needs none ([examples](references/examples/layout.md#step-comments)).
+- **Each major block or statement in a function body gets a brief comment: why it has to happen, and to what end.** A step group, a child call, a self-check, a lock, a loop, a branch that changes the outcome. One line, two at most; never what the code already says. A comment on a conditional step says what the step accomplishes and why it happens only under that condition; a purpose stated in the abstract ("so none outlives both") is not enough. A body of one obvious step needs none ([examples](references/examples/layout.md#step-comments)).
 - Every Mermaid diagram goes in the package's `README.md`, never in a doc comment: godoc does not render Mermaid, so a diagram in a comment is noise to every reader of the code. `doc.go` links to the README. This covers component structure, lock order and data flow as well as a machine's `stateDiagram-v2` and a shell's `sequenceDiagram`. The README changes in the same commit as the code it draws.
 - Specification links name the section and a pinned version.
 

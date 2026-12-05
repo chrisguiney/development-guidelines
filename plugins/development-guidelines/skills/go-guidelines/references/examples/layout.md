@@ -491,6 +491,43 @@ func (m *Machine) PublishDone(id uint64) ([]Effect, error) {
 }
 ```
 
+Do: a conditional step says what it accomplishes and why only this branch does it.
+
+```go
+func (s *Set[K]) Park(k K) <-chan error {
+	// The first of park and wake creates the entry the second one finds.
+	e, ok := s.entries[k]
+	if !ok {
+		e = &entry{
+			ch: make(chan error, 1),
+		}
+
+		s.entries[k] = e
+	}
+
+	check.Pre(!e.parked, "a waiter parks once")
+	e.parked = true
+
+	// A wake already came, so both sides have used the entry: drop it, or
+	// the map keeps one entry per finished wait. A park with no wake yet
+	// leaves it for Wake to find and drop.
+	if e.woken {
+		delete(s.entries, k)
+	}
+
+	return e.ch
+}
+```
+
+Don't: a purpose in the abstract, which leaves the reader to work out what the delete achieves and why it waits for the other side.
+
+```go
+	// The second party removes the entry, so none outlives both.
+	if e.woken {
+		delete(s.entries, k)
+	}
+```
+
 Don't: comments that restate each line, or a paragraph where a line will do.
 
 ```go
