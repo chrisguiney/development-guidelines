@@ -68,6 +68,7 @@ These rules apply to every script file, including a throwaway script in a scratc
 - Clean up with traps: one `trap cleanup EXIT` that removes temp files (`mktemp -d`), stops and waits for children, and restores anything changed. Write `cleanup` so it is safe to run twice and when setup stopped halfway.
 - Print errors to stderr, and exit non-zero with a message that names what failed.
 - Keep all output: no `| tail` or `| head` on a step's output in a script. Logs are for reading later.
+- Lint every script with `shellcheck` when it is installed (`command -v shellcheck`), scratch scripts included, and fix what it reports before running the script. Silence a finding only with a `# shellcheck disable=SCxxxx` comment on the line, giving the reason. If shellcheck is not installed, say so; don't install it unasked.
 
 [examples](references/examples.md#macos-and-gnu-tools))
 

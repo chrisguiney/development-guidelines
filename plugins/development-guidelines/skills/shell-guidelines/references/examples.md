@@ -293,6 +293,27 @@ go test -c -o $work/store.test ./store/
 $work/store.test -test.run TestScan
 ```
 
+Do: lint the script before running it, when shellcheck is there.
+
+```sh
+command -v shellcheck >/dev/null && shellcheck /scratch/task/run.sh
+bash /scratch/task/run.sh
+```
+
+Do: silence a finding only on its line, with the reason.
+
+```sh
+# shellcheck disable=SC2086 # $GOFLAGS holds several flags and must split
+go test $GOFLAGS ./...
+```
+
+Don't: run a script shellcheck would have stopped, or disable a check for the whole file.
+
+```sh
+# shellcheck disable=SC2086,SC2046
+for f in $(ls *.go); do gofmt -l $f; done
+```
+
 Do: assign, then check, where `set -e` would not stop.
 
 ```sh
