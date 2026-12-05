@@ -7,6 +7,7 @@ description: Language-neutral development rules for writing, refactoring or revi
 
 New code meets every rule below, even where the surrounding file does not. Language skills (`go-guidelines`, ...) apply these rules to one language and carry Do and Don't examples.
 
+- Tests are code: every rule applies to test files too (layout, blank lines, naming, size caps, structure, locks, comments). The Testing section adds rules for tests; it exempts them from none of the rest.
 - Write for a reader new to the project and its domain: a component's job is obvious from its name and where it lives.
 - Rules marked **(enforce)** are enforced by a test where the repository has one, such as an architecture test. Check the rest in review.
 - Code that does not meet a limit yet goes in an allowance file. That file only shrinks; no entry is added.
