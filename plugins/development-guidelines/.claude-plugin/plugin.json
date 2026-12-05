@@ -1,7 +1,7 @@
 {
   "name": "development-guidelines",
-  "version": "0.20.1",
-  "description": "Core development rules and per-language coding guidelines: Go, SQL and TLA+.",
+  "version": "0.21.0",
+  "description": "Core development rules and per-language coding guidelines: Go, SQL, shell and TLA+.",
   "author": {
     "name": "chrisguiney"
   },
@@ -13,6 +13,9 @@
     "style",
     "go",
     "sql",
+    "shell",
+    "zsh",
+    "bash",
     "tla+",
     "tlc",
     "formal-methods"

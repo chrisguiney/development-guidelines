@@ -7,6 +7,7 @@ A Claude Code plugin with coding guidelines that Claude loads when writing, refa
 | `core-guidelines` | any code work | language-neutral rules and the review checklist; refactor steps, the design-pattern catalogue and concurrency detail in `references/` |
 | `go-guidelines` | Go code | Go rules, including lifecycle forms, effect unions, injected clocks and Prometheus metrics; Do and Don't examples in topic files under `references/examples/`, indexed by `references/examples.md` |
 | `sql-guidelines` | code that talks to a relational database, in any language | parameters, static query text, bounded reads, transactions, migrations, indexes, NULL, result sets, dialects, generated query code; examples in `references/examples.md` |
+| `shell-guidelines` | shell commands run by an agent, and shell scripts | one command per call, quoting, zsh versus bash, exit status, background runs, macOS versus GNU tools, file edits, git and gh, guards, scratch cleanup, agent commands versus scripts; examples in `references/examples.md` |
 | `tla-guidelines` | TLA+ specs and TLC configs | modelling real code (goroutines, channels, locks), model-first defects, trace export and corpus replay, TLC performance and safe runs; examples in `references/examples.md` |
 
 ## Install
@@ -36,6 +37,8 @@ plugins/development-guidelines/
     go-guidelines/references/examples/*.md      (one file per topic)
     sql-guidelines/SKILL.md
     sql-guidelines/references/examples.md
+    shell-guidelines/SKILL.md
+    shell-guidelines/references/examples.md
     tla-guidelines/SKILL.md
     tla-guidelines/references/examples.md
 ```
