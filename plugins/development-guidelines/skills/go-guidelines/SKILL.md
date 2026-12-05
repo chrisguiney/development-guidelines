@@ -32,6 +32,7 @@ Go applications of `core-guidelines`, plus Go-only rules. Every rule has a Do an
 
 - Package documentation lives in `doc.go`, which holds the package doc comment and the `package` clause and nothing else. No other file in the package has a package comment ([examples](references/examples/layout.md#package-documentation)).
 - Methods are grouped by receiver. A type's `New` or `new` constructor sits directly after the type; free functions go last in the file ([examples](references/examples/layout.md#file-order)).
+- A type and every one of its methods live in one file, the file that declares the type, so that a reader who opens the type's file finds all of its behaviour. Never split a type's methods across files (`shell.go`, `shell_ranges.go`, `shell_route.go`). A file that outgrows its cap is split by extracting a type with one job into its own file, never by moving methods of the same type elsewhere.
 - Two or more successive `var` declarations become one `var ( ... )` block ([examples](references/examples/layout.md#var-blocks)).
 - Blank lines separate the steps of a function, so a reader sees where one task ends and the next begins ([examples](references/examples/layout.md#blank-lines)):
     - before and after a `for` loop;
