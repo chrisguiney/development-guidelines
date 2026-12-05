@@ -91,6 +91,25 @@ func (m *Machine) turnEffects(fx []turns.Effect) []Effect
 func (m *Machine) requested(t turns.Ticket, fx []turns.Effect) []Effect
 ```
 
+### Type aliases
+
+Do: a moved type keeps its old name through an alias, marked deprecated, so callers move in their own time.
+
+```go
+package store
+
+// Entry is the old name of entry.Entry.
+//
+// Deprecated: use entry.Entry.
+type Entry = entry.Entry
+```
+
+Don't: a defined type in place of the alias, or the old name deleted in the move. A defined type has none of the original's methods and needs a conversion at every call; a deletion breaks every caller at once.
+
+```go
+type Entry entry.Entry // a new type, not the old one
+```
+
 ## Functions
 
 Do: guard clauses keep the happy path at one level.
@@ -892,6 +911,43 @@ rows, _ := db.Query(q)
 exec.Command("sh", "-c", "tar xf "+r.URL.Query().Get("file")).Run()
 ```
 
+## Confined paths
+
+Do: a user-named path is opened through an `os.Root`, which refuses `..`, absolute paths and symlinks that leave it.
+
+```go
+// New opens the export directory once; every user-named file is opened under it.
+func New(dir string) (*Server, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, fmt.Errorf("open export dir %s: %w", dir, err)
+	}
+
+	return &Server{
+		root: root,
+	}, nil
+}
+
+func (s *Server) open(name string) (*os.File, error) {
+	f, err := s.root.Open(name)
+	if err != nil {
+		return nil, fmt.Errorf("open export %q: %w", name, err)
+	}
+
+	return f, nil
+}
+```
+
+Don't: join and check a prefix. A symlink inside the directory still leads out, and the check is easy to get subtly wrong.
+
+```go
+p := filepath.Join(s.dir, name)
+if !strings.HasPrefix(p, s.dir) {
+	return nil, errEscape
+}
+f, err := os.Open(p) // a symlink under s.dir can point anywhere
+```
+
 ## Locks
 
 Do:
@@ -972,6 +1028,69 @@ func (l *line) turn(n uint64) bool {
 	defer l.pool.mu.Unlock()
 
 	return l.next == n
+}
+```
+
+## Lock order
+
+Do: the ranks are data in one package; a table test checks every program that takes more than one lock, and the debug acquire check and the model read the same constants.
+
+```go
+package lockorder
+
+// Rank orders the locks, outermost first. A goroutine acquires in
+// ascending rank and never takes a lower rank while holding a higher one.
+type Rank int
+
+const (
+	// Chain guards the chain tip.
+	Chain Rank = iota + 1
+
+	// Ledger guards ledger state.
+	Ledger
+
+	// Utxo guards the UTxO set. A leaf: nothing is acquired under it.
+	Utxo
+)
+```
+
+```go
+func TestProgramsAcquireInRankOrder(t *testing.T) {
+	tests := []struct {
+		// name is the code path.
+		name string
+
+		// locks are the locks it takes, in acquisition order.
+		locks []lockorder.Rank
+	}{
+		{
+			name:  "apply block",
+			locks: []lockorder.Rank{lockorder.Chain, lockorder.Ledger, lockorder.Utxo},
+		},
+		{
+			name:  "rollback",
+			locks: []lockorder.Rank{lockorder.Chain, lockorder.Utxo},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			require.True(t, ascending(tt.locks), "out of rank order: %v", tt.locks)
+		})
+	}
+}
+```
+
+Don't: the order only in a comment, which nothing checks, and a path that breaks it.
+
+```go
+// Lock order: chain, ledger, utxo.
+
+func (s *Set) spend(in Input) {
+	s.mu.Lock() // Utxo
+	defer s.mu.Unlock()
+
+	s.ledger.note(in) // takes Ledger under Utxo: inverts the order
 }
 ```
 
@@ -1602,6 +1721,390 @@ func (g *Gate) flushLocked(b Batch) error
 func (g *Gate) StartWrite(ctx context.Context) (*Permit, error)
 ```
 
+## Broadcast wake
+
+Do: the waiter reads its condition and the current signal in one hold, then waits on the signal and the context; the owner swaps the signal in its own hold and closes the old one after it.
+
+```go
+// awaitTurn returns once t holds its turn, or when ctx ends.
+func (s *Shell) awaitTurn(ctx context.Context, t turns.Ticket) error {
+	for {
+		ch := s.pending(t) // condition and signal in one hold
+		if ch == nil {
+			return nil
+		}
+
+		select {
+		case <-ch:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+```
+
+```go
+case state.Changed:
+	close(s.swap(&s.changed)) // swapped under mu, closed after it
+```
+
+Don't: the condition and the signal read in two holds. A change between them closes a channel the waiter has not taken yet, and the waiter sleeps through it.
+
+```go
+if s.holds(t) {
+	return nil
+}
+
+<-s.signal() // the change may already have happened
+```
+
+## Wait set
+
+Do: one channel per parked waiter, in a small type with no lock of its own; its owner calls it under the owner's lock and closes woken channels after `Unlock`.
+
+```go
+// waits is the set of parked writers. Shell calls it under Shell.mu.
+type waits struct {
+	// entries maps a writer to its wake channel, from the first of park and
+	// wake until the second.
+	entries map[uint64]*wait
+}
+
+// wait is one writer's entry.
+type wait struct {
+	// ch is closed by the shell, after Unlock, to wake the writer.
+	ch chan struct{}
+
+	// woken records a wake that arrived before the park.
+	woken bool
+}
+
+// park returns id's wake channel. A wake that came first is kept: its
+// channel is returned, already closed or about to be.
+func (w *waits) park(id uint64) <-chan struct{} {
+	e, ok := w.entries[id]
+	if !ok {
+		w.entries[id] = &wait{
+			ch: make(chan struct{}),
+		}
+
+		return w.entries[id].ch
+	}
+
+	check.Pre(e.woken, "waits.park: each writer parks once")
+
+	delete(w.entries, id)
+
+	return e.ch
+}
+
+// wake returns id's channel for the owner to close after Unlock. A writer
+// that has not parked yet finds the wake when it does.
+func (w *waits) wake(id uint64) chan struct{} {
+	e, ok := w.entries[id]
+	if !ok {
+		w.entries[id] = &wait{
+			ch:    make(chan struct{}),
+			woken: true,
+		}
+
+		return w.entries[id].ch
+	}
+
+	check.Pre(!e.woken, "waits.wake: each writer is woken once")
+
+	delete(w.entries, id)
+
+	return e.ch
+}
+
+// withdraw removes a writer that stopped waiting.
+func (w *waits) withdraw(id uint64) {
+	delete(w.entries, id)
+}
+
+// verifyEmpty is called by the shell's Close.
+func (w *waits) verifyEmpty() {
+	check.Post(len(w.entries) == 0, "waits: no writer parked at Close")
+}
+```
+
+```go
+// await parks writer id and waits for its wake or for ctx.
+func (s *Shell) await(ctx context.Context, id uint64) error {
+	ch := s.park(id)
+
+	select {
+	case <-ch:
+		return nil
+	case <-ctx.Done():
+		s.abandon(id) // the machine's input; its effects withdraw the entry
+		return ctx.Err()
+	}
+}
+```
+
+Don't: a wake that is lost when it beats the park, and a channel closed under the owner's lock.
+
+```go
+func (w *waits) wake(id uint64) {
+	if e, ok := w.entries[id]; ok {
+		close(e.ch) // under Shell.mu
+	}
+
+	// not parked yet: the wake is dropped and the writer waits forever
+}
+```
+
+## Snapshot publication
+
+Do: readers load an immutable snapshot without a lock; the writer publishes a new one after the change commits; a reader that acts on it rechecks its version.
+
+```go
+// Tip is a published, immutable view of the chain tip.
+type Tip struct {
+	// Slot is the tip block's slot.
+	Slot uint64
+
+	// Hash is the tip block's hash.
+	Hash Hash
+
+	// Version increases with every published tip.
+	Version uint64
+}
+
+// Tip returns the current snapshot. Callers never modify it.
+func (c *Chain) Tip() *Tip {
+	return c.tip.Load()
+}
+
+// serveTip sends the tip block, unless a rollback replaced it meanwhile.
+func (s *Server) serveTip(ctx context.Context) error {
+	tip := s.chain.Tip()
+
+	b, err := s.blocks.Read(ctx, tip.Hash)
+	if err != nil {
+		return fmt.Errorf("serve tip %d: %w", tip.Slot, err)
+	}
+
+	if !s.chain.Stands(tip.Version) {
+		return ErrTipMoved
+	}
+
+	return s.send(ctx, b)
+}
+```
+
+Don't: a published snapshot changed in place, or published before the change commits.
+
+```go
+c.tip.Load().Slot = b.Slot // readers see a half-written tip
+
+c.tip.Store(&next) // before the commit: a failed commit leaves readers on a tip that never was
+if err := c.store.Commit(ctx, b); err != nil {
+	return err
+}
+```
+
+## Generations
+
+Do: work started under one generation is applied only if the generation still stands.
+
+```go
+// Fill loads key without holding mu across the fetch. A fill that an
+// Invalidate overtook is discarded.
+func (c *Cache) Fill(ctx context.Context, key string) error {
+	gen := c.generation()
+
+	e, err := c.src.Fetch(ctx, key)
+	if err != nil {
+		return fmt.Errorf("fill %q: %w", key, err)
+	}
+
+	c.storeIfCurrent(gen, key, e)
+
+	return nil
+}
+
+// Invalidate drops every entry and every fill in flight.
+func (c *Cache) Invalidate() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	clear(c.entries)
+	c.gen++
+}
+
+func (c *Cache) storeIfCurrent(gen uint64, key string, e Entry) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.gen != gen {
+		return
+	}
+
+	c.entries[key] = e
+}
+```
+
+Don't: write back whatever the fetch returned. An entry fetched before `Invalidate` reappears after it.
+
+```go
+e, err := c.src.Fetch(ctx, key)
+if err != nil {
+	return err
+}
+
+c.put(key, e)
+```
+
+## Transactional outbox
+
+Do: the post-commit steps are recorded in the same transaction as the change, then run in order and cleared one by one; each is idempotent.
+
+```go
+// Commit stores b and its post-commit steps atomically, then runs them.
+// After a crash, New runs whatever an interrupted drain left.
+func (w *Writer) Commit(ctx context.Context, b Block) error {
+	steps := []Step{
+		PublishTip{
+			Hash: b.Hash,
+		},
+		PruneCache{
+			Below: b.Slot,
+		},
+	}
+
+	if err := w.store.CommitWithSteps(ctx, b, steps); err != nil {
+		return fmt.Errorf("commit block %d: %w", b.Slot, err)
+	}
+
+	return w.drain(ctx)
+}
+
+// drain runs recorded steps in order, clearing each after it runs.
+func (w *Writer) drain(ctx context.Context) error {
+	for {
+		rec, err := w.store.NextStep(ctx)
+		if errors.Is(err, ErrNoSteps) {
+			return nil
+		}
+
+		if err != nil {
+			return fmt.Errorf("drain: next step: %w", err)
+		}
+
+		if err := w.run(ctx, rec.Step); err != nil {
+			return fmt.Errorf("drain: step %d: %w", rec.Seq, err)
+		}
+
+		if err := w.store.ClearStep(ctx, rec.Seq); err != nil {
+			return fmt.Errorf("drain: clear step %d: %w", rec.Seq, err)
+		}
+	}
+}
+```
+
+Don't: steps run after the commit with nothing recorded. A crash between the two loses them for good.
+
+```go
+if err := w.store.Commit(ctx, b); err != nil {
+	return err
+}
+
+w.events.Publish(TipChanged{Hash: b.Hash}) // lost if the process dies here
+w.cache.Prune(b.Slot)
+```
+
+## Publish and subscribe
+
+Do: publish after the lock is released; the event says what happened; every subscription states its policy when full.
+
+```go
+// Extend appends b and publishes the new tip.
+func (c *Chain) Extend(b Block) error {
+	tip, err := c.extend(b) // locks, appends, unlocks
+	if err != nil {
+		return fmt.Errorf("extend %d: %w", b.Slot, err)
+	}
+
+	c.events.Publish(TipChanged{
+		Tip: tip,
+	})
+
+	return nil
+}
+
+// Subscribe returns tip changes. Capacity 1, coalescing: a new tip replaces
+// an unread one, so a slow subscriber sees the latest, never a backlog.
+func (c *Chain) Subscribe() *Subscription
+```
+
+Don't: publish under the lock, an event that instructs its receiver, and a subscription with no policy.
+
+```go
+c.mu.Lock()
+defer c.mu.Unlock()
+
+c.tip = b.Tip()
+c.events.Publish(InvalidateYourCache{}) // under mu; an instruction, not a fact
+
+func (c *Chain) Subscribe() chan Event { return make(chan Event, 64) } // full: block? drop?
+```
+
+## Descriptor
+
+Do: what varies by era is one descriptor value per era, chosen at construction.
+
+```go
+// era is what differs between ledger eras.
+type era struct {
+	// name is the era's name in logs and errors.
+	name string
+
+	// maxTxSize is the largest transaction the era accepts, in bytes.
+	maxTxSize int
+
+	// validate checks the era's own transaction rules.
+	validate func(tx Tx, p Params) error
+}
+
+var (
+	babbage = era{
+		name:      "babbage",
+		maxTxSize: 16384,
+		validate:  validateBabbage,
+	}
+
+	conway = era{
+		name:      "conway",
+		maxTxSize: 16384,
+		validate:  validateConway,
+	}
+)
+
+func (l *Ledger) check(tx Tx) error {
+	if tx.Size > l.era.maxTxSize {
+		return fmt.Errorf("%s: tx %s is %d bytes: %w", l.era.name, tx.ID, tx.Size, ErrTooBig)
+	}
+
+	return l.era.validate(tx, l.params)
+}
+```
+
+Don't: a switch on the era wherever behaviour differs; the next era edits every one of them.
+
+```go
+func (l *Ledger) check(tx Tx) error {
+	switch l.eraName {
+	case "babbage":
+		// ...
+	case "conway":
+		// ...
+	}
+}
+```
+
 ## Clock
 
 Do: each package declares the clock methods it calls; production and tests share one implementation each.
@@ -2070,6 +2573,51 @@ func TestWorkerFlushesOnTick(t *testing.T) {
 	w.Start()
 	time.Sleep(50 * time.Millisecond)
 	// no Close, no leak check
+}
+```
+
+## Table tests
+
+Do: one case per entry, named, run as a subtest, with the case table inside the test function.
+
+```go
+func TestFee(t *testing.T) {
+	tests := []struct {
+		// name describes the case.
+		name string
+
+		// size is the transaction size in bytes.
+		size int
+
+		// want is the expected fee.
+		want uint64
+	}{
+		{
+			name: "empty",
+			size: 0,
+			want: 155381,
+		},
+		{
+			name: "one kilobyte",
+			size: 1024,
+			want: 200437,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			require.Equal(t, tt.want, fee(tt.size, params))
+		})
+	}
+}
+```
+
+Don't: a copied assertion per case. A failure names a line, not a case, and a new case is another copy.
+
+```go
+func TestFee(t *testing.T) {
+	require.Equal(t, uint64(155381), fee(0, params))
+	require.Equal(t, uint64(200437), fee(1024, params))
 }
 ```
 

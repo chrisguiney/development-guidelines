@@ -129,6 +129,50 @@ Unlock  == holder = self /\ holder' = None
 
 Don't: `LockSendUnlock == CanSend("queue") /\ Send("queue", msg)` as one step: the lock is never observed held while the send blocks, so the deadlock with a goroutine that needs `mu` to drain the queue is unreachable.
 
+## Wait groups
+
+Do: a counter with `Add`, `Done` and a `Wait` enabled at zero, and a check that nothing outlives the join.
+
+```tla
+\* wg.Add(1); go worker(w) ... defer wg.Done() ... wg.Wait()
+Spawn(w) == /\ pc[w] = "idle" /\ pc["owner"] = "run"
+            /\ wg' = wg + 1
+            /\ pc' = [pc EXCEPT ![w] = "work"]
+Done(w)  == /\ pc[w] = "exit"
+            /\ wg' = wg - 1
+            /\ pc' = [pc EXCEPT ![w] = "gone"]
+Wait     == /\ pc["owner"] = "wait" /\ wg = 0
+            /\ pc' = [pc EXCEPT !["owner"] = "joined"]
+            /\ UNCHANGED wg
+
+NothingOutlivesJoin == pc["owner"] = "joined" => \A w \in Workers : pc[w] \in {"idle", "gone"}
+```
+
+Don't: workers that vanish in the step that ends their work, and a `Wait` that does not wait for zero. Goroutine exit and the join are where leaks and use-after-close live.
+
+```tla
+Finish(w) == pc' = [pc EXCEPT ![w] = "gone"]     \* no Done step, no counter
+Wait      == pc' = [pc EXCEPT !["owner"] = "joined"]
+```
+
+## Timers
+
+Do: an armed timer fires at any later step; `Stop` and the fire race, and both orders are reachable.
+
+```tla
+\* t := clk.NewTimer(d); select { case <-t.C(): retry; case <-ctx.Done(): return }
+Arm   == /\ ~armed /\ armed' = TRUE /\ UNCHANGED fired
+Fire  == /\ armed  /\ armed' = FALSE /\ fired' = TRUE    \* no clock: any time after Arm
+Stop  == /\ armed' = FALSE /\ UNCHANGED fired             \* if Fire won, fired stays TRUE
+```
+
+Don't: a clock that ticks every step with deadlines compared against it, unless an ordering of deadlines is the bug. Every tick multiplies the state space and adds nothing a nondeterministic fire does not cover.
+
+```tla
+Tick == now' = now + 1
+Fire == armed /\ now >= deadline /\ fired' = TRUE
+```
+
 ## Handles
 
 Do: handles are a count of obligations; `Close` is one process whose steps are refuse, then cancel and wait, then return.
@@ -228,6 +272,27 @@ Next == \/ \E p \in Procs : Step(p)
 
 or `CHECK_DEADLOCK FALSE` with no reason in the cfg and no liveness property.
 
+## Fairness
+
+Do: choose fairness per action, from how the code schedules it, and say why in the spec.
+
+```tla
+Spec == /\ Init /\ [][Next]_vars
+        \* A worker that can step keeps being able to until it does: weak fairness.
+        /\ \A w \in Workers : WF_vars(Step(w))
+        \* Grant is enabled only while the turn is free, which other holders keep
+        \* taking: enabled intermittently. The code grants FIFO by ticket, so
+        \* strong fairness is the code's own guarantee, not a convenience.
+        /\ \A w \in Waiters : SF_vars(Grant(w))
+```
+
+Don't: one fairness condition over the whole of `Next`, which lets one process run forever while another starves; or strong fairness everywhere, which assumes a scheduler the code does not have and hides real starvation.
+
+```tla
+Spec == Init /\ [][Next]_vars /\ WF_vars(Next)
+Spec == Init /\ [][Next]_vars /\ \A p \in Procs : SF_vars(Step(p))   \* "so liveness passes"
+```
+
 ## Split configs
 
 Do:
@@ -305,6 +370,24 @@ Don't:
 
 ```tla
 Assignments == { a \in SUBSET (Items \X Workers) : IsFunction(a) }   \* 2^(|I|*|W|) candidates
+```
+
+## Views
+
+Do: a `VIEW` that drops only what no action reads, with the reason in the cfg.
+
+```text
+\* PoolTrace.cfg
+\* VIEW Fingerprint drops act only. Every action writes act and none reads
+\* it, so two states that differ only in act have the same successors.
+VIEW Fingerprint
+```
+
+Don't: a `VIEW` that drops state an action reads, added because the run was slow. Two states that behave differently become one, and the bug reachable from the dropped one disappears.
+
+```text
+\* "faster"
+VIEW <<holder>>        \* drops waiting, which Grant reads
 ```
 
 ## Verdicts

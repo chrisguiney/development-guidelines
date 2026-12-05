@@ -34,9 +34,9 @@ A model earns its keep by finding the interleaving a human would not. Everything
 - `select` is a nondeterministic choice among its enabled cases. A `default` branch is enabled exactly when no other case is; model it, because that is where signals are dropped ([examples](references/examples.md#select-default)).
 - A channel closed and replaced to wake waiters ("broadcast") is a generation counter; a waiter that read the old generation and the closer are separate steps, so lost wakeups are reachable ([examples](references/examples.md#broadcast)).
 - A mutex is an explicit holder. Split the critical section into steps only where something inside it can block (a channel send, a wait, a call that takes another lock); keep it one step otherwise ([examples](references/examples.md#locks)).
-- A wait group is a counter with `Add`, `Done` and `Wait` enabled at zero. Joins matter: model goroutine exit, and check that nothing outlives the owner that should have joined it.
+- A wait group is a counter with `Add`, `Done` and `Wait` enabled at zero. Joins matter: model goroutine exit, and check that nothing outlives the owner that should have joined it ([examples](references/examples.md#wait-groups)).
 - Model handles as counted obligations, and `Close` as one process with three steps, refuse, then cancel and wait, then return, as the core [Close](../core-guidelines/SKILL.md#close) rule defines it ([examples](references/examples.md#handles)). Refusing is `Close`'s first step, never an action of its own that a caller can take. The return step is enabled only at zero outstanding handles, and the property `NoHandleAfterClose` checks it. The context ending is a nondeterministic escalation step that changes how hard `Close` cancels, never whether it waits. Give the property a mutation that lets `Close` return with one outstanding and check it is caught.
-- Timers and timeouts fire nondeterministically once armed; don't model wall-clock time unless an ordering of deadlines is the bug.
+- Timers and timeouts fire nondeterministically once armed; don't model wall-clock time unless an ordering of deadlines is the bug ([examples](references/examples.md#timers)).
 - Context cancellation is a flag every blocked step can observe; a step that cannot observe it is a step that can block forever. Observing it does not end a handle at once: a holder that sees the flag may still finish its in-flight step, then ends, so `Close` waits on the holders' `End`, not on the flag ([examples](references/examples.md#cancellation)).
 - Bound every queue as the code bounds it. An unbounded model queue hides the deadlock where a lock is held across a send to a full queue ([examples](references/examples.md#bounded-queues)).
 - Use one shared module for the language's primitives (channel, mutex, wait group, once, timer) so every spec names them the same way and specs can be composed.
@@ -45,7 +45,7 @@ A model earns its keep by finding the interleaving a human would not. Everything
 
 - Keep TLC's deadlock check on. A `Next` with an unconditional stuttering disjunct, or `CHECK_DEADLOCK FALSE`, hides every blocked caller.
 - When a config must turn the deadlock check off (a modelled terminal state, or deadlocks known and reported elsewhere), the cfg says why, and a liveness property ("every call eventually returns") covers what the deadlock check would have.
-- Liveness needs fairness: weak fairness on each process that must make progress, strong fairness only where an action is enabled intermittently. A liveness property without fairness fails for a trivial stuttering reason.
+- Liveness needs fairness: weak fairness on each process that must make progress, strong fairness only where an action is enabled intermittently. A liveness property without fairness fails for a trivial stuttering reason. Choose per action and say why in the spec ([examples](references/examples.md#fairness)).
 - Safety (invariants, action properties) and liveness (temporal properties) live in separate configs ([examples](references/examples.md#split-configs)).
 
 ## Composition ([examples](references/examples.md#refinement))
@@ -70,7 +70,7 @@ State count dominates run time: shrinking the state space usually buys 10x, spee
 - Use a deterministic choice (`CHOOSE`) only where the code's choice is genuinely arbitrary; nondeterminism the code does not have only adds states.
 - Use bags, not sequences, when order does not matter.
 - Construct the set you need; don't generate a large set and filter it ([examples](references/examples.md#construct-dont-filter)).
-- A `VIEW` or state constraint that drops states can hide bugs. Use one only when the dropped part is provably irrelevant, and say why in the cfg.
+- A `VIEW` or state constraint that drops states can hide bugs. Use one only when the dropped part is provably irrelevant, and say why in the cfg ([examples](references/examples.md#views)).
 - Profile before tuning: TLC's profiler shows which actions and expressions cost the most.
 - After any optimisation, every verdict is unchanged ([examples](references/examples.md#verdicts)).
 

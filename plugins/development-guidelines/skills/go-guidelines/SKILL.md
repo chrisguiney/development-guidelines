@@ -13,7 +13,7 @@ Go applications of `core-guidelines`, plus Go-only rules. Every rule has a Do an
 - Package names are one word: no `util`, `common`, `core`, and no mashed compounds (`connpool`).
 - Let the parameter type speak so the variable stays short: `Put(e Entry)`.
 - A method named for a critical section replaces an inline lock, defer and closure block.
-- An exported type that moves keeps its old name through a type alias.
+- An exported type that moves keeps its old name through a type alias, marked `Deprecated:` ([examples](references/examples.md#type-aliases)).
 
 ## Functions ([examples](references/examples.md#functions))
 
@@ -70,13 +70,14 @@ Go applications of `core-guidelines`, plus Go-only rules. Every rule has a Do an
 - Parse into a typed value at the boundary (`parseLimit(string) (Limit, error)`).
 - Bound reads with `http.MaxBytesReader` and `io.LimitReader`.
 - SQL follows [`sql-guidelines`](../sql-guidelines/SKILL.md), whose examples are in Go: placeholders through `QueryContext`, static query text, `rows.Close` and `rows.Err`.
-- `exec.Command(name, args...)`, never `sh -c`. User-named paths through `os.Root`. HTML through `html/template`.
+- `exec.Command(name, args...)`, never `sh -c`. User-named paths through `os.Root` ([examples](references/examples.md#confined-paths)). HTML through `html/template`.
 
 ## Concurrency ([examples](references/examples.md#locks))
 
 - Only methods of the type that declares a mutex call `Lock`, `Unlock`, `RLock`, `RUnlock` or `TryLock` on it; `other.mu.Lock()` from another type's method is never allowed, in the same package or not (enforce). The owner offers a private method that takes the lock and does the operation ([examples](references/examples.md#lock-ownership)).
 - No circular pointers: no struct reaches itself through pointer, map, slice or interface fields; a child gets its owner's state as an argument, not a back-pointer (enforce) ([examples](references/examples.md#lock-ownership)).
 - `sync.Mutex` is an unexported field declared directly above the fields it protects, with `// protects a, b, c`. Exported methods take their own locks; no `...Locked` methods or "caller must hold" docs in the public API.
+- Lock ranks are constants in one package, outermost first; a table test lists every program that takes more than one lock and checks it acquires in ascending rank ([examples](references/examples.md#lock-order)).
 - A leaf mutex is a plain `sync.Mutex` commented `// leaf: protects a, b`. Non-leaf locks get a trace region around their acquisition (see Observability).
 - No `sync/atomic` in a type whose lock would do ([examples](references/examples.md#atomics)).
 - One `Lock` and `defer Unlock` per function, at the top of its critical section. No unlock inside a conditional, no `with(func())` helpers. A release around I/O is two methods: one locked method reads what the I/O needs, another applies the result ([examples](references/examples.md#lock-scope)).
@@ -105,9 +106,13 @@ Go forms of the patterns in `core-guidelines` (catalogue: its `references/patter
 - **Diagrams**: the package `README.md` holds a `stateDiagram-v2` for each machine (inputs as transition labels, effects after a `/`) and a `sequenceDiagram` for each shell (lock held shown with `rect` or a note; `Close(ctx)` shown as refuse, cancel and wait, return); `doc.go` links to it ([examples](references/examples.md#diagrams)).
 - **Handles**: a small value with a pointer to the shell that issued it and an `End()` method. Neither the shell nor its machines keep a pointer to the handle; they track it by ticket, so there is no cycle. Shutdown ends it as the core [Close](../core-guidelines/SKILL.md#close) rule says. A function that needs the exclusion takes the handle as a parameter ([examples](references/examples.md#handles)).
 - **Ports and adapters**: interfaces declared in the consuming package, passed to `New`; no exported setters.
-- **Strategy by descriptor**: a `switch` on a variant (version, era, backend) inside logic becomes a descriptor struct per variant with function fields.
-- **Broadcast wake**: one `chan struct{}` field replaced under the lock and closed after `Unlock`; a waiter reads its condition and the channel in one locked method, then selects on it with `ctx.Done()`.
-- **Wait set**: a small type holding `map[key]` entries of a channel and a woken flag, with no mutex of its own (its owner calls it under the owner's lock): `park(k) <-chan struct{}`, `wake(k) chan struct{}` (closed by the owner after `Unlock`), `withdraw(k)`, each asserting the key's state with `check`. The waiter selects on its channel with `ctx.Done()` and withdraws through the owner's normal input on cancellation.
+- **Strategy by descriptor**: a `switch` on a variant (version, era, backend) inside logic becomes a descriptor struct per variant with function fields ([examples](references/examples.md#descriptor)).
+- **Broadcast wake**: one `chan struct{}` field replaced under the lock and closed after `Unlock`; a waiter reads its condition and the channel in one locked method, then selects on it with `ctx.Done()` ([examples](references/examples.md#broadcast-wake)).
+- **Wait set**: a small type holding `map[key]` entries of a channel and a woken flag, with no mutex of its own (its owner calls it under the owner's lock): `park(k) <-chan struct{}`, `wake(k) chan struct{}` (closed by the owner after `Unlock`), `withdraw(k)`, each asserting the key's state with `check`. The waiter selects on its channel with `ctx.Done()` and withdraws through the owner's normal input on cancellation ([examples](references/examples.md#wait-set)).
+- **Snapshot publication**: an `atomic.Pointer[T]` to an immutable value, stored after the change commits; a reader that acts on it rechecks its version ([examples](references/examples.md#snapshot-publication)).
+- **Generations**: a `gen uint64` under the owner's lock, bumped by every invalidation; a release around I/O reads it first and applies its result only if it still matches ([examples](references/examples.md#generations)).
+- **Transactional outbox**: post-commit steps written in the same database transaction as the change, drained in order and cleared one by one ([examples](references/examples.md#transactional-outbox)).
+- **Publish and subscribe**: `Publish` after `Unlock`; events are facts; each `Subscribe` documents its full policy ([examples](references/examples.md#publish-and-subscribe)).
 - **Single owner**: a pull method `Next(ctx context.Context) (T, error)` where the caller paces the loop.
 
 ## Time ([examples](references/examples.md#clock))
@@ -145,6 +150,7 @@ A small `check` package, gated by a `debug` build tag:
 ## Testing ([examples](references/examples.md#testing))
 
 - Construct through `New...`, inject fakes (clock, sink, store), drive it, then `Close` and require a nil error.
+- Table tests: a slice of named cases declared inside the test, each run with `t.Run(tt.name, ...)` ([examples](references/examples.md#table-tests)).
 - `defer goleak.VerifyNone(t)` (or the project's leak check) in each component test.
 - No package-level `var nowFunc = time.Now` seams; no `time.Sleep` to wait for an event.
 - Each machine gets a table test per input, a `pgregory.net/rapid` state-machine test against a small reference model in the test, and a native fuzz target whose seed corpus emits every effect at least once ([examples](references/examples.md#property-tests)).
