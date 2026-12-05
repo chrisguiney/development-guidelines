@@ -102,6 +102,7 @@ A component has one of three forms, chosen by what it owns:
 3. **A loop its caller drives**: a blocking pull method, `Next(ctx context.Context) (T, error)`.
 
 - No `Start` or `Run` after `New`: a constructed value is ready to use.
+- A field may be built lazily (`sync.Once`, first use) to keep the constructor tidy. Its comment says that it is lazy, what first builds it, and what it is before then ([examples](references/examples/lifecycle.md#lazy-fields)).
 - A constructor may take its dependencies as one `Deps` struct; every field still counts toward the dependency cap. **Each field has a comment saying what the dependency is for and how it is expected to behave, and names every contract the type system does not enforce**: who closes it and when (the caller closes it after `Close` returns), whether it must be safe for concurrent use, whether it may block or must return promptly, whether it may be nil, and whether it must outlive the component ([examples](references/examples/lifecycle.md#deps)).
 - No `Seal`, `Stop` or `Shutdown` beside `Close`: one call to manage. The top-level `Close` computes one deadline with `context.WithTimeout` and passes that context to every component's `Close`, producers first, timers and drivers last.
 

@@ -174,6 +174,32 @@ type Deps struct {
 }
 ```
 
+## Lazy fields
+
+Do: the field's comment says it is lazy, what builds it, and what it is until then.
+
+```go
+type Ledger struct {
+	// shellOnce guards the one construction of shell.
+	shellOnce sync.Once
+
+	// shell serialises the tip writers. It is built on first use by
+	// tipShell, not by New; it is nil until the first turn is requested.
+	shell *tip.Shell
+}
+```
+
+Don't: a lazy field documented as if New set it. A reader trusts it to be non-nil and reads it directly.
+
+```go
+type Ledger struct {
+	shellOnce sync.Once
+
+	// shell serialises the tip writers.
+	shell *tip.Shell
+}
+```
+
 ## Handles
 
 Do: holding the handle is the proof of the exclusion.
