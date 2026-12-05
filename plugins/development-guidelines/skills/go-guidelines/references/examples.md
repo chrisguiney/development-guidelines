@@ -412,6 +412,60 @@ s.eval(steps{
 id, admitted := enqueued(fx)
 ```
 
+Do: one group per step: the guard, the state removed, the child call with its check, the translation, the self-check, the return.
+
+```go
+func (m *Machine) PublishDone(id uint64) ([]Effect, error) {
+	if id == 0 || id != m.inflight {
+		return nil, ErrNotPublishing
+	}
+
+	w := m.writers[id]
+	delete(m.writers, id)
+	m.inflight = 0
+
+	fx, err := m.publish.Published(w.generation)
+	check.Post(err == nil, "publish requests are monotone")
+
+	out := forwardSettles(fx, nil)
+	out = m.drain(m.applyPinEffects(m.pins.PublishDone(), 0, out))
+
+	m.verify()
+
+	return out, err
+}
+```
+
+Don't: every step in one block.
+
+```go
+func (m *Machine) PublishDone(id uint64) ([]Effect, error) {
+	if id == 0 || id != m.inflight {
+		return nil, ErrNotPublishing
+	}
+	w := m.writers[id]
+	delete(m.writers, id)
+	m.inflight = 0
+	fx, err := m.publish.Published(w.generation)
+	check.Post(err == nil, "publish requests are monotone")
+	out := forwardSettles(fx, nil)
+	out = m.drain(m.applyPinEffects(m.pins.PublishDone(), 0, out))
+	m.verify()
+
+	return out, err
+}
+```
+
+Do: an `if` on a value from the line above stays attached.
+
+```go
+id, admitted := enqueued(fx)
+if !admitted {
+	ch := s.park(waiter{writer: id})
+	tracing.InRegion(ctx, shellWriterWaitRegion, func() { err = <-ch })
+}
+```
+
 Don't: the prologue, the condition and the return run together.
 
 ```go
