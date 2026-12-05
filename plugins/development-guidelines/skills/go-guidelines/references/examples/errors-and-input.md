@@ -77,7 +77,7 @@ if err != nil {
 	return fmt.Errorf("begin batch: %w", err)
 }
 
-eval(started.Effects)
+apply(started.Effects)
 ```
 
 Don't: return work alongside an error, so that every caller must know which results still count.
@@ -93,7 +93,7 @@ func (m *Machine) Begin(sel Selection, now time.Time) ([]Effect, error) {
 }
 
 out, err := m.Begin(sel, now)
-eval(out) // runs effects the caller cannot tell apart from a refusal's
+apply(out) // runs effects the caller cannot tell apart from a refusal's
 if err != nil && !errors.Is(err, ErrClaimed) {
 	return err
 }

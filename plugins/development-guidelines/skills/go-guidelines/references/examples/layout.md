@@ -228,7 +228,7 @@ func (s *Shell) swap(ch *chan struct{}) chan struct{} {
 Do: a statement that spans several lines stands apart from the next.
 
 ```go
-s.eval(steps{
+s.apply(steps{
 	effects: fx,
 	now:     now,
 })
@@ -252,7 +252,7 @@ func (m *Machine) PublishDone(id uint64) ([]Effect, error) {
 	check.Post(err == nil, "publish requests are monotone")
 
 	out := forwardSettles(fx, nil)
-	out = m.drain(m.applyPinEffects(m.pins.PublishDone(), 0, out))
+	out = m.drain(m.translatePinEffects(m.pins.PublishDone(), 0, out))
 
 	m.verify()
 
@@ -273,7 +273,7 @@ func (m *Machine) PublishDone(id uint64) ([]Effect, error) {
 	fx, err := m.publish.Published(w.generation)
 	check.Post(err == nil, "publish requests are monotone")
 	out := forwardSettles(fx, nil)
-	out = m.drain(m.applyPinEffects(m.pins.PublishDone(), 0, out))
+	out = m.drain(m.translatePinEffects(m.pins.PublishDone(), 0, out))
 	m.verify()
 
 	return out, err
@@ -483,7 +483,7 @@ func (m *Machine) PublishDone(id uint64) ([]Effect, error) {
 	// Waiters on this generation settle now; pins released by the publish
 	// may unblock queued writers.
 	out := forwardSettles(fx, nil)
-	out = m.drain(m.applyPinEffects(m.pins.PublishDone(), 0, out))
+	out = m.drain(m.translatePinEffects(m.pins.PublishDone(), 0, out))
 
 	m.verify()
 
@@ -549,7 +549,7 @@ func (m *Machine) PublishDone(id uint64) ([]Effect, error) {
 	check.Post(err == nil, "publish requests are monotone")
 
 	out := forwardSettles(fx, nil)
-	out = m.drain(m.applyPinEffects(m.pins.PublishDone(), 0, out))
+	out = m.drain(m.translatePinEffects(m.pins.PublishDone(), 0, out))
 
 	m.verify()
 

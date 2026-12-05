@@ -34,7 +34,7 @@ func (Changed) effect() {}
 ```
 
 ```go
-func (g *Gate) eval(effects []Effect) {
+func (g *Gate) apply(effects []Effect) {
 	for _, e := range effects {
 		switch e := e.(type) {
 		case Grant:
@@ -77,7 +77,7 @@ func (m *Machine) Release(id ID, notify func(ID)) {
 
 ### One behaviour per effect
 
-Don't make the effect evaluator branch between behaviours; use different effects to accomplish different behaviours.
+Don't make the effect switch branch between behaviours; use different effects to accomplish different behaviours.
 
 Don't: a field picks the behaviour, and with it the delivery contract.
 
@@ -140,7 +140,7 @@ func (m *Machine) Begin() ([]Effect, error) {
 
 	id := m.enqueue(writer{})
 
-	out := m.applyPinEffects(m.pins.WriterRequest(id, pins.Instant), nil)
+	out := m.translatePinEffects(m.pins.WriterRequest(id, pins.Instant), nil)
 
 	m.verify()
 
@@ -183,7 +183,7 @@ func (m *Machine) Begin() ([]Effect, error) {
 
 ## Commands
 
-Do: an input is a value with one `Apply`; the shell runs it through one private entry.
+Do: an input is a value with one `Exec`; the shell executes it through one private entry.
 
 ```go
 package commands
@@ -194,8 +194,8 @@ type Leave struct {
 	Ticket turns.Ticket
 }
 
-// Apply steps m with the leave.
-func (c Leave) Apply(m *state.Machine, now time.Time) ([]state.Effect, error) {
+// Exec steps m with the leave.
+func (c Leave) Exec(m *state.Machine, now time.Time) ([]state.Effect, error) {
 	return m.Leave(c.Ticket, now)
 }
 ```
@@ -206,14 +206,14 @@ func (s *Shell) leave(t turns.Ticket) error {
 	return s.do(commands.Leave{Ticket: t})
 }
 
-// do locks, applies cmd, unlocks and performs the effects.
+// do locks, executes cmd, unlocks and applies the effects.
 func (s *Shell) do(cmd commands.Input) error {
-	out, err := s.apply(cmd)
+	out, err := s.exec(cmd)
 	if err != nil {
 		return fmt.Errorf("%T: %w", cmd, err)
 	}
 
-	s.eval(out)
+	s.apply(out)
 
 	return nil
 }
@@ -255,7 +255,7 @@ func (m *Machine) Begin(sel Selection, now time.Time) ([]Effect, error) {
 }
 ```
 
-Don't: effects with an error. The caller must evaluate work the error claims did not happen, and every caller must know which errors carry effects.
+Don't: effects with an error. The caller must apply work the error claims did not happen, and every caller must know which errors carry effects.
 
 ```go
 	if m.claimed(sel.Conn) {
@@ -267,7 +267,7 @@ Don't: effects with an error. The caller must evaluate work the error claims did
 Do: check every rejection before the first change, and assert in debug builds that a rejected input left the state as it was.
 
 ```go
-// Step applies in to m, or rejects it with no change.
+// Step executes in on m, or rejects it with no change.
 func (m *Machine) Step(in Input, now time.Time) ([]Effect, error) {
 	var before View
 
@@ -275,7 +275,7 @@ func (m *Machine) Step(in Input, now time.Time) ([]Effect, error) {
 	// nothing for the check below.
 	check.Slow(func() { before = m.View() })
 
-	out, err := in.apply(m, now)
+	out, err := in.Exec(m, now)
 
 	// If the input was rejected, then the view is unchanged, so that a
 	// refusal can never leave the machine half-way through a step.
@@ -303,7 +303,7 @@ func (m *Machine) Begin(sel Selection, now time.Time) ([]Effect, error) {
 
 ## Answers
 
-Do: the machine emits the caller's answer as its own effect; eval records it in the run's result as it performs it.
+Do: the machine emits the caller's answer as its own effect; apply records it in the run's result as it performs it.
 
 ```go
 // TurnRequested answers the request that asked for Ticket: granted at once,
@@ -324,8 +324,8 @@ type TurnGranted struct {
 ```
 
 ```go
-// eval performs each effect of a run and records the caller's answers in p.
-func (p *pass) eval(e state.Effect) {
+// apply performs each effect of a run and records the caller's answers in p.
+func (p *pass) apply(e state.Effect) {
 	switch e := e.(type) {
 	case state.TurnRequested:
 		// The request's own answer is recorded once, so that the caller
@@ -358,7 +358,7 @@ func (s *Shell) Request(ctx context.Context, level turns.Level) (Turn, error) {
 }
 ```
 
-Don't: search the effects for the caller's data. One effect type then means two things (the requester's own grant and another waiter's), the shell must work out which before it can evaluate, and every caller repeats the search.
+Don't: search the effects for the caller's data. One effect type then means two things (the requester's own grant and another waiter's), the shell must work out which before it can apply, and every caller repeats the search.
 
 ```go
 // requested returns the ticket the request's effects name and whether it
@@ -378,8 +378,8 @@ func requested(fx []state.Effect) (turns.Ticket, bool) {
 }
 
 t, granted := requested(fx)
-own := waiter{ticket: t} // eval must skip waking the requester's own grant
-s.eval(steps{effects: fx, own: own})
+own := waiter{ticket: t} // apply must skip waking the requester's own grant
+s.apply(steps{effects: fx, own: own})
 ```
 
 Don't: return data beside the effects. The caller then has two channels for what the step did.

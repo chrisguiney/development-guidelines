@@ -114,7 +114,7 @@ func TestMachineKeepsFIFO(t *testing.T) {
 }
 ```
 
-Do: a native fuzz target over the same invariants, seeded so every effect appears.
+Do: a native fuzz target that decodes bytes into the shell's commands, seeded so every effect appears. It executes each command as the shell would, and checks that a refused one emitted nothing and left the machine unchanged.
 
 ```go
 func FuzzMachineOps(f *testing.F) {
@@ -124,11 +124,23 @@ func FuzzMachineOps(f *testing.F) {
 
 	f.Fuzz(func(t *testing.T, ops []byte) {
 		m := New(1)
+		now := time.Unix(0, 0)
 
-		for _, op := range decode(ops) {
-			op.apply(m)
+		for _, cmd := range decode(ops) {
+			before := m.View()
+
+			fx, err := cmd.Exec(m, now)
+			if err != nil {
+				// If the machine refuses a command, then it emits nothing and
+				// keeps its state, so that a refusal is atomic.
+				require.Empty(t, fx)
+				require.True(t, before.Equal(m.View()))
+
+				continue
+			}
 
 			requireInvariants(t, m)
+			now = now.Add(time.Second)
 		}
 	})
 }
