@@ -31,6 +31,7 @@ Go applications of `core-guidelines`, plus Go-only rules. Every rule has a Do an
     - before and after a `for` loop;
     - before a `var` declaration, unless it is the first line of the function;
     - between successive related `if` statements. A call stays directly above the `if err != nil` that checks it; the blank line goes between one call-and-check and the next;
+    - after the closing brace of an error check (`if err != nil { ... }`) when more statements follow, so the call-and-check ends as one step;
     - before every `//` comment inside a function body or struct, unless it is the block's first line ([examples](references/examples.md#comment-spacing)).
 - A struct literal with fields spans multiple lines: one field per line, trailing comma ([examples](references/examples.md#struct-literals)).
 - Compute every field first, then build the struct in one literal. Don't create a struct and then fill it in with `x.y = ...`; assigning a field later is for state that changes during the value's life, not for finishing construction ([examples](references/examples.md#building-structs)).

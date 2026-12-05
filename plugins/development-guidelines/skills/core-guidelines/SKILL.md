@@ -46,7 +46,7 @@ A change either refactors or changes behaviour, never both. Mixed together, a re
 
 ## Layout
 
-- Separate the steps of a function with blank lines: around loops, before declarations that start a new step, between successive related conditionals. Code with no vertical space reads as one undivided task.
+- Separate the steps of a function with blank lines: around loops, before declarations that start a new step, between successive related conditionals, after an error check's closing brace when the function goes on. Code with no vertical space reads as one undivided task.
 - Build a value once all its parts are known, in one expression. Don't create it half-empty and fill it in with assignments afterwards.
 - Document every field of a type: what it holds and how it is used, directly above the declaration. A lock keeps its `protects a, b, c` comment instead (see Concurrency).
 - Package or module documentation lives in one place, the file the language reserves for it.

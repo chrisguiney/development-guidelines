@@ -329,6 +329,36 @@ func (s *Store) Compact(ctx context.Context) (int, error) {
 }
 ```
 
+Don't: the error check runs straight into the next step.
+
+```go
+func (m *Machine) Finish() ([]Effect, error) {
+	fx, err := m.publish.Finish()
+	if err != nil {
+		return nil, err
+	}
+	out := settles(fx, nil)
+	m.verify()
+	return out, nil
+}
+```
+
+Do: a blank line after the check's closing brace.
+
+```go
+func (m *Machine) Finish() ([]Effect, error) {
+	fx, err := m.publish.Finish()
+	if err != nil {
+		return nil, err
+	}
+
+	out := settles(fx, nil)
+	m.verify()
+
+	return out, nil
+}
+```
+
 ### Comment spacing
 
 Do: a blank line before each comment, except the block's first line.
