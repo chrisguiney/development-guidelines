@@ -1237,7 +1237,7 @@ Do: the shell's `README.md` has a sequence diagram of each main operation, with 
 Do: an input is a value with one `Apply`; the shell runs it through one private entry.
 
 ```go
-package command
+package commands
 
 // Leave ends the turn held by Ticket.
 type Leave struct {
@@ -1254,11 +1254,11 @@ func (c Leave) Apply(m *state.Machine, now time.Time) ([]state.Effect, error) {
 ```go
 // leave ends turn t; Turn.End calls it.
 func (s *Shell) leave(t turns.Ticket) error {
-	return s.do(command.Leave{Ticket: t})
+	return s.do(commands.Leave{Ticket: t})
 }
 
 // do locks, applies cmd, unlocks and performs the effects.
-func (s *Shell) do(cmd command.Input) error {
+func (s *Shell) do(cmd commands.Input) error {
 	st, err := s.apply(cmd)
 	if err != nil {
 		return fmt.Errorf("%T: %w", cmd, err)
