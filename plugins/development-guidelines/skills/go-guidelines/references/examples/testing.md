@@ -1,0 +1,195 @@
+# Go examples: Testing
+
+Do and Don't pairs for the rules in [SKILL.md](../../SKILL.md); the [index](../examples.md) lists every topic. Identifiers are illustrative.
+
+## Testing
+
+Do: the constructor takes the dependencies; the test injects fakes, closes the component and checks for leaks.
+
+```go
+func TestWorkerFlushesOnTick(t *testing.T) {
+	defer goleak.VerifyNone(t)
+
+	synctest.Test(t, func(t *testing.T) {
+		clk := clock.NewFake(start)
+		sink := &recordSink{}
+		w := NewWorker(clk, sink, time.Second, slog.New(slog.DiscardHandler))
+
+		clk.Advance(time.Second)
+		synctest.Wait()
+		require.Len(t, sink.batches, 1)
+
+		require.NoError(t, w.Close(t.Context()))
+	})
+}
+```
+
+Don't: a struct literal with half its fields, a package-level seam, and a sleep.
+
+```go
+var nowFunc = time.Now // seam
+
+func TestWorkerFlushesOnTick(t *testing.T) {
+	nowFunc = func() time.Time { return fixed }
+	w := &Worker{sink: &recordSink{}, every: time.Millisecond}
+	w.Start()
+	time.Sleep(50 * time.Millisecond)
+	// no Close, no leak check
+}
+```
+
+## Table tests
+
+Do: one case per entry, named, run as a subtest. The case table lives inside the test function; its data lines do not count toward the function-length cap ([size caps](size.md#size-caps)).
+
+```go
+func TestFee(t *testing.T) {
+	tests := []struct {
+		// name describes the case.
+		name string
+
+		// size is the transaction size in bytes.
+		size int
+
+		// want is the expected fee.
+		want uint64
+	}{
+		{
+			name: "empty",
+			size: 0,
+			want: 155381,
+		},
+		{
+			name: "one kilobyte",
+			size: 1024,
+			want: 200437,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			require.Equal(t, tt.want, fee(tt.size, params))
+		})
+	}
+}
+```
+
+Don't: a copied assertion per case. A failure names a line, not a case, and a new case is another copy.
+
+```go
+func TestFee(t *testing.T) {
+	require.Equal(t, uint64(155381), fee(0, params))
+	require.Equal(t, uint64(200437), fee(1024, params))
+}
+```
+
+## Property tests
+
+Do: a rapid state machine against a small reference model, checking every invariant after every action.
+
+```go
+func TestMachineKeepsFIFO(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		m := New(2)
+		ref := newModel(2) // a slice of waiters and a free count
+
+		t.Repeat(map[string]func(*rapid.T){
+			"request": func(t *rapid.T) {
+				id := ID(rapid.IntRange(1, 9).Draw(t, "id"))
+				require.Equal(t, ref.request(id), m.Request(id))
+			},
+			"release": func(t *rapid.T) {
+				if ref.holders() == 0 {
+					t.Skip("nothing to release")
+				}
+
+				id := rapid.SampledFrom(ref.holding()).Draw(t, "id")
+				require.Equal(t, ref.release(id), m.Release(id))
+			},
+			"": func(t *rapid.T) {
+				requireFIFO(t, m.View(), ref)
+			},
+		})
+	})
+}
+```
+
+Do: a native fuzz target over the same invariants, seeded so every effect appears.
+
+```go
+func FuzzMachineOps(f *testing.F) {
+	f.Add([]byte{opRequest, 1, opRequest, 2, opRelease, 1}) // Grant
+	f.Add([]byte{opRequest, 1, opExpire, 1})                // Expire
+	f.Add([]byte{opRequest, 1})                             // Changed
+
+	f.Fuzz(func(t *testing.T, ops []byte) {
+		m := New(1)
+
+		for _, op := range decode(ops) {
+			op.apply(m)
+
+			requireInvariants(t, m)
+		}
+	})
+}
+```
+
+Do: a run that expects failures leaves the tree clean.
+
+```sh
+go test -run TestMachineKeepsFIFO -rapid.nofailfile ./queue/
+git status --porcelain
+```
+
+Don't: only hand-picked tables for a machine with interleaving inputs, and a property test whose failure file lands in the next commit.
+
+## Mutation proof
+
+Do: name the mutation and the test that catches it, in the commit body.
+
+```text
+fix: grant waiters in arrival order
+
+Fail-before: drop the head-of-queue check in Machine.admit -> TestMachineKeepsFIFO fails
+```
+
+Don't: a mutation caught only because the package timed out. Nothing names the invariant, and a slower machine would pass.
+
+```text
+Fail-before: drop the head-of-queue check -> go test panics: test timed out after 10m
+```
+
+## Networking tests
+
+Do:
+
+```go
+ln, err := net.Listen("tcp", "127.0.0.1:0")
+require.NoError(t, err)
+
+// NewServer takes the listener, not a port, and starts serving on it. Close
+// stops it, closes the listener and joins every goroutine it started.
+srv := NewServer(ln)
+t.Cleanup(func() { require.NoError(t, srv.Close(context.Background())) })
+
+conn, err := net.Dial("tcp", ln.Addr().String())
+require.NoError(t, err)
+```
+
+Don't: a fixed port collides with parallel tests and anything else on the machine.
+
+```go
+srv := NewServer(":3001")
+```
+
+Don't: probe-then-bind races; the port can be taken between `Close` and `Listen`.
+
+```go
+func freePort() int {
+	l, _ := net.Listen("tcp", "127.0.0.1:0")
+	defer l.Close()
+	return l.Addr().(*net.TCPAddr).Port
+}
+
+srv := NewServer(fmt.Sprintf(":%d", freePort()))
+```

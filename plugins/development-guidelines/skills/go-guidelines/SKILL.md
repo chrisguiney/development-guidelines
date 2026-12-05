@@ -7,32 +7,32 @@ description: Go coding rules for writing, refactoring or reviewing Go code - nam
 
 Go applications of `core-guidelines`, plus Go-only rules. Every rule has a Do and Don't example in [references/examples.md](references/examples.md); read the section that matches the code in hand. Examples use a `check` package, a `debug` build tag and Prometheus; substitute the project's equivalents.
 
-## Naming ([examples](references/examples.md#naming))
+## Naming ([examples](references/examples/naming.md#naming))
 
 - The package name is part of the identifier: `cache.Store`, not `cache.CacheStore` or `CacheEntryStorageManager`.
 - Package names are one word: no `util`, `common`, `core`, and no mashed compounds (`connpool`).
 - Let the parameter type speak so the variable stays short: `Put(e Entry)`.
 - A method named for a critical section replaces an inline lock, defer and closure block.
-- An exported type that moves keeps its old name through a type alias, marked `Deprecated:` ([examples](references/examples.md#type-aliases)).
+- An exported type that moves keeps its old name through a type alias, marked `Deprecated:` ([examples](references/examples/naming.md#type-aliases)).
 
-## Functions ([examples](references/examples.md#functions))
+## Functions ([examples](references/examples/naming.md#functions))
 
 - Guard clauses keep the happy path at one level.
 - Mode flags and option structs become two types behind one small interface, chosen at construction.
 - A `switch` on a variant inside logic becomes a descriptor per variant (see Design patterns).
-- No function returns three or more results; return a struct ([examples](references/examples.md#results)).
+- No function returns three or more results; return a struct ([examples](references/examples/naming.md#results)).
 
-## Size ([examples](references/examples.md#size-caps))
+## Size ([examples](references/examples/size.md#size-caps))
 
 - The core size caps apply to every function, test functions included. A table test's case table does not count toward the length cap; keep it inside the test function, never in a package variable.
 - A cap that blocks a change is met by factoring the behaviour out into a type with one job, never by the dodges core lists (a `Deps` struct, a grab-bag result, embedding, closures or `step1`/`step2` helpers, bigger files, toggle methods, inlining).
 
-## Layout ([examples](references/examples.md#layout))
+## Layout ([examples](references/examples/layout.md#layout))
 
-- Package documentation lives in `doc.go`, which holds the package doc comment and the `package` clause and nothing else. No other file in the package has a package comment ([examples](references/examples.md#package-documentation)).
-- Methods are grouped by receiver. A type's `New` or `new` constructor sits directly after the type; free functions go last in the file ([examples](references/examples.md#file-order)).
-- Two or more successive `var` declarations become one `var ( ... )` block ([examples](references/examples.md#var-blocks)).
-- Blank lines separate the steps of a function, so a reader sees where one task ends and the next begins ([examples](references/examples.md#blank-lines)):
+- Package documentation lives in `doc.go`, which holds the package doc comment and the `package` clause and nothing else. No other file in the package has a package comment ([examples](references/examples/layout.md#package-documentation)).
+- Methods are grouped by receiver. A type's `New` or `new` constructor sits directly after the type; free functions go last in the file ([examples](references/examples/layout.md#file-order)).
+- Two or more successive `var` declarations become one `var ( ... )` block ([examples](references/examples/layout.md#var-blocks)).
+- Blank lines separate the steps of a function, so a reader sees where one task ends and the next begins ([examples](references/examples/layout.md#blank-lines)):
     - before and after a `for` loop;
     - after the lock prologue: the `mu.Lock()` and `defer mu.Unlock()` pair is followed by a blank line when the body goes on;
     - after the closing brace of every `if`, `for`, `switch` or `select`, unless the next line is a closing brace, an `else`, or a `case`/`default` label;
@@ -43,58 +43,58 @@ Go applications of `core-guidelines`, plus Go-only rules. Every rule has a Do an
     - after a statement that spans more than one line (a call or assignment with a multi-line literal or argument list), unless the next line is a closing brace;
     - around a call into another component (a method called on a field of the receiver, such as a child machine or a port): a blank line before it and after it, with the checks of its result (`if err != nil`, a `check.Post` on what it returned, or a `check.Slow` block over what it returned) kept directly under it;
     - around a self-check (`m.verify()`, a `check.Slow(...)` block over the receiver's state, an assertion over the whole value): a blank line before and after;
-    - between the steps of a function body: reading and removing state, calling a child, translating its effects, verifying, returning. Each step is one group; groups are separated by one blank line ([examples](references/examples.md#blank-lines));
+    - between the steps of a function body: reading and removing state, calling a child, translating its effects, verifying, returning. Each step is one group; groups are separated by one blank line ([examples](references/examples/layout.md#blank-lines));
     - before a `var` declaration, unless it is the first line of its block (a function, `if`, `for`, `switch` case or `select` case body);
     - between successive related `if` statements. A call stays directly above the `if err != nil` that checks it; the blank line goes between one call-and-check and the next;
-    - before every `//` comment inside a function body or struct, unless it is the block's first line ([examples](references/examples.md#comment-spacing)).
-- A struct literal with fields spans multiple lines: one field per line, trailing comma ([examples](references/examples.md#struct-literals)).
-- Compute every field first, then build the struct in one literal. Don't create a struct and then fill it in with `x.y = ...`; assigning a field later is for state that changes during the value's life, not for finishing construction ([examples](references/examples.md#building-structs)).
-- A struct's fields are all exported (plain data, no methods that guard them) or all unexported (behaviour through methods) ([examples](references/examples.md#exported-fields)).
-- Every struct field has a doc comment on the line directly above it, saying what the field holds and how it is used. The exception is a mutex, which keeps its `// protects a, b, c` comment at the end of its line ([examples](references/examples.md#field-comments)).
+    - before every `//` comment inside a function body or struct, unless it is the block's first line ([examples](references/examples/layout.md#comment-spacing)).
+- A struct literal with fields spans multiple lines: one field per line, trailing comma ([examples](references/examples/layout.md#struct-literals)).
+- Compute every field first, then build the struct in one literal. Don't create a struct and then fill it in with `x.y = ...`; assigning a field later is for state that changes during the value's life, not for finishing construction ([examples](references/examples/layout.md#building-structs)).
+- A struct's fields are all exported (plain data, no methods that guard them) or all unexported (behaviour through methods) ([examples](references/examples/layout.md#exported-fields)).
+- Every struct field has a doc comment on the line directly above it, saying what the field holds and how it is used. The exception is a mutex, which keeps its `// protects a, b, c` comment at the end of its line ([examples](references/examples/layout.md#field-comments)).
 
-## Packages and interfaces ([examples](references/examples.md#interfaces))
+## Packages and interfaces ([examples](references/examples/interfaces.md#interfaces))
 
 - Components live under `internal/`. A component never imports the package that assembles it, and never imports another component's concrete type (enforce).
 - Define an interface in the package that uses it, with only the methods that package calls: 1 to 3, for one purpose.
 - **Accept interfaces, return concrete types.** No `IStore`, `StoreInterface` or `StoreImpl`; no interface mirroring a struct; no interface declared next to its only implementation "for mocking".
 - An interface in an exported signature is exported and documented. Name single-method interfaces for the method (`Reader`, `Committer`), or a role noun where the `-er` form reads badly (`Sink`, `Source`); never `-erer`.
 - Add an interface when a second implementation or a test fake needs it, not in advance.
-- Pure functions apart from I/O ([examples](references/examples.md#pure-computation)).
+- Pure functions apart from I/O ([examples](references/examples/interfaces.md#pure-computation)).
 
-## Errors and logging ([examples](references/examples.md#errors))
+## Errors and logging ([examples](references/examples/errors-and-input.md#errors))
 
 - A function that does I/O returns `error`. No `panic`, no `_ =` on an I/O error, no log-and-continue.
 - Wrap with `fmt.Errorf("load key %s: %w", id, err)`; `%w` keeps `errors.Is` and `errors.As` working. A bare `return err` loses which call failed.
 - Types holding secrets implement `String`, `GoString`, `Format`, `MarshalJSON` and `LogValue` to redact.
-- Never log an error that `errors.Is(err, context.Canceled)`: return it and stay quiet. `context.DeadlineExceeded` is a timeout and is logged or returned like any other failure ([examples](references/examples.md#cancellation)).
-- Log with `log/slog` key-value attributes; take a `*slog.Logger` in the constructor with the component attached (`logger.With("component", "writer")`) ([examples](references/examples.md#logging)).
+- Never log an error that `errors.Is(err, context.Canceled)`: return it and stay quiet. `context.DeadlineExceeded` is a timeout and is logged or returned like any other failure ([examples](references/examples/errors-and-input.md#cancellation)).
+- Log with `log/slog` key-value attributes; take a `*slog.Logger` in the constructor with the component attached (`logger.With("component", "writer")`) ([examples](references/examples/errors-and-input.md#logging)).
 - Durations as `time.Duration` rounded (`1.42s`), bytes formatted (`12 MiB`), ratios as percentages. Convert a `float64` before logging so `slog` never prints `1.2582912e+07`.
 
-## Untrusted input ([examples](references/examples.md#untrusted-input))
+## Untrusted input ([examples](references/examples/errors-and-input.md#untrusted-input))
 
 - Parse into a typed value at the boundary (`parseLimit(string) (Limit, error)`).
 - Bound reads with `http.MaxBytesReader` and `io.LimitReader`.
 - SQL follows [`sql-guidelines`](../sql-guidelines/SKILL.md), whose examples are in Go: placeholders through `QueryContext`, static query text, `rows.Close` and `rows.Err`.
-- Peer and protocol limits ([examples](references/examples.md#peer-limits)): a `maxDepth` argument through every recursive decode; `conn.SetReadDeadline(clk.Now().Add(idle))` before each message; a per-peer `semaphore.Weighted` (`golang.org/x/sync/semaphore`) or bounded queue that stops the read loop when full; a per-peer `rate.Limiter` (`golang.org/x/time/rate`) on peer-triggered log lines beside a counter; `math/bits.Add64` and `Mul64`, or a comparison against the remaining length, before slicing with untrusted offsets; `crypto/subtle.ConstantTimeCompare` or `hmac.Equal` for secrets. A client-facing API makes these options where its project forbids default limits.
-- `exec.Command(name, args...)`, never `sh -c`. User-named paths through `os.Root` ([examples](references/examples.md#confined-paths)). HTML through `html/template`.
+- Peer and protocol limits ([examples](references/examples/errors-and-input.md#peer-limits)): a `maxDepth` argument through every recursive decode; `conn.SetReadDeadline(clk.Now().Add(idle))` before each message; a per-peer `semaphore.Weighted` (`golang.org/x/sync/semaphore`) or bounded queue that stops the read loop when full; a per-peer `rate.Limiter` (`golang.org/x/time/rate`) on peer-triggered log lines beside a counter; `math/bits.Add64` and `Mul64`, or a comparison against the remaining length, before slicing with untrusted offsets; `crypto/subtle.ConstantTimeCompare` or `hmac.Equal` for secrets. A client-facing API makes these options where its project forbids default limits.
+- `exec.Command(name, args...)`, never `sh -c`. User-named paths through `os.Root` ([examples](references/examples/errors-and-input.md#confined-paths)). HTML through `html/template`.
 
-## Concurrency ([examples](references/examples.md#locks))
+## Concurrency ([examples](references/examples/concurrency.md#locks))
 
-- Only methods of the type that declares a mutex call `Lock`, `Unlock`, `RLock`, `RUnlock` or `TryLock` on it; `other.mu.Lock()` from another type's method is never allowed, in the same package or not (enforce). The owner offers a private method that takes the lock and does the operation ([examples](references/examples.md#lock-ownership)).
-- No circular pointers: no struct reaches itself through pointer, map, slice or interface fields; a child gets its owner's state as an argument, not a back-pointer (enforce) ([examples](references/examples.md#lock-ownership)).
+- Only methods of the type that declares a mutex call `Lock`, `Unlock`, `RLock`, `RUnlock` or `TryLock` on it; `other.mu.Lock()` from another type's method is never allowed, in the same package or not (enforce). The owner offers a private method that takes the lock and does the operation ([examples](references/examples/concurrency.md#lock-ownership)).
+- No circular pointers: no struct reaches itself through pointer, map, slice or interface fields; a child gets its owner's state as an argument, not a back-pointer (enforce) ([examples](references/examples/concurrency.md#lock-ownership)).
 - `sync.Mutex` is an unexported field declared directly above the fields it protects, with `// protects a, b, c`. Exported methods take their own locks; no `...Locked` methods or "caller must hold" docs in the public API.
-- Lock ranks are constants in one package, outermost first; a table test lists every program that takes more than one lock and checks it acquires in ascending rank ([examples](references/examples.md#lock-order)).
+- Lock ranks are constants in one package, outermost first; a table test lists every program that takes more than one lock and checks it acquires in ascending rank ([examples](references/examples/concurrency.md#lock-order)).
 - A leaf mutex is a plain `sync.Mutex` commented `// leaf: protects a, b`. Non-leaf locks get a trace region around their acquisition (see Observability).
-- No `sync/atomic` in a type whose lock would do ([examples](references/examples.md#atomics)).
-- One `Lock` and `defer Unlock` per function, at the top of its critical section. No unlock inside a conditional, no `with(func())` helpers. A release around I/O is two methods: one locked method reads what the I/O needs, another applies the result ([examples](references/examples.md#lock-scope)).
+- No `sync/atomic` in a type whose lock would do ([examples](references/examples/concurrency.md#atomics)).
+- One `Lock` and `defer Unlock` per function, at the top of its critical section. No unlock inside a conditional, no `with(func())` helpers. A release around I/O is two methods: one locked method reads what the I/O needs, another applies the result ([examples](references/examples/concurrency.md#lock-scope)).
 - A compound condition over guarded state is a named method (`q.idle()`), not an inline `&&` chain.
-- Channels ([examples](references/examples.md#channels)): none exported as a field or package variable. A channel crosses a package boundary only as a direction-restricted value (`<-chan T`) that one side owns and closes. Every bounded channel states its full policy when full: block, drop or coalesce.
-- A goroutine that can fail fatally runs in an `errgroup.Group` from `errgroup.WithContext` (`golang.org/x/sync/errgroup`): its first error cancels the group's context, stopping its siblings, and the owner returns `g.Wait()`'s error from `Close`. A goroutine never logs a fatal error and returns on its own ([examples](references/examples.md#goroutine-failure)).
+- Channels ([examples](references/examples/concurrency.md#channels)): none exported as a field or package variable. A channel crosses a package boundary only as a direction-restricted value (`<-chan T`) that one side owns and closes. Every bounded channel states its full policy when full: block, drop or coalesce.
+- A goroutine that can fail fatally runs in an `errgroup.Group` from `errgroup.WithContext` (`golang.org/x/sync/errgroup`): its first error cancels the group's context, stopping its siblings, and the owner returns `g.Wait()`'s error from `Close`. A goroutine never logs a fatal error and returns on its own ([examples](references/examples/concurrency.md#goroutine-failure)).
 - Never start a goroutine from a callback another component runs; enqueue work on the owner.
 - Every blocking operation selects on `ctx.Done()`. Timeouts use `context.WithTimeout`. Timers come from the injected clock and are stopped by their creator; no `time.Tick`.
-- Every sleep selects on `ctx.Done()` beside its timer, so shutdown never waits for it to run out. No `time.Sleep` in a component, not even for a backoff ([examples](references/examples.md#interruptible-sleep)).
+- Every sleep selects on `ctx.Done()` beside its timer, so shutdown never waits for it to run out. No `time.Sleep` in a component, not even for a backoff ([examples](references/examples/concurrency.md#interruptible-sleep)).
 
-## Lifecycle ([examples](references/examples.md#lifecycle))
+## Lifecycle ([examples](references/examples/lifecycle.md#lifecycle))
 
 A component has one of three forms, chosen by what it owns:
 
@@ -105,45 +105,45 @@ A component has one of three forms, chosen by what it owns:
 - No `Start` or `Run` after `New`: a constructed value is ready to use.
 - No `Seal`, `Stop` or `Shutdown` beside `Close`: one call to manage. The top-level `Close` computes one deadline with `context.WithTimeout` and passes that context to every component's `Close`, producers first, timers and drivers last.
 
-## Design patterns ([examples](references/examples.md#effects))
+## Design patterns ([examples](references/examples/patterns.md#effects))
 
 Go forms of the patterns in `core-guidelines` (catalogue: its `references/patterns.md`).
 
-- **Functional core, imperative shell**: a machine's effects are a sealed union, an interface annotated `//sumtype:decl` with an unexported marker method, one struct per effect, each documenting its delivery contract; a case in the evaluation switch never branches on the effect's fields to pick a behaviour ([examples](references/examples.md#one-behaviour-per-effect)). The `gochecksumtype` linter then rejects a non-exhaustive switch. The shell handles every effect in one exhaustive type switch. Inside a coordinator, each child's effects are translated by one method (`applyPinEffects`) that every input stepping that child calls; a dropped child effect goes through one named helper that says why and asserts what it drops. Machine-side helpers are named `apply*`, `record*` or `forward*`; `eval` is reserved for the shell's switch that performs effects. `View()` returns a value type with an `Equal(View) bool` method, which `go-cmp` uses. Inputs are commands in an internal package beside the machine (`internal/commands`): a struct of values per input with `Apply(m *state.Machine, now time.Time) ([]state.Effect, error)` calling one machine method; the shell passes them to one private `do`, and handles call private shell methods ([examples](references/examples.md#commands)).
-- **Diagrams**: the package `README.md` holds a `stateDiagram-v2` for each machine (inputs as transition labels, effects after a `/`) and a `sequenceDiagram` for each shell (lock held shown with `rect` or a note; `Close(ctx)` shown as refuse, cancel and wait, return); `doc.go` links to it ([examples](references/examples.md#diagrams)).
-- **Handles**: a small value with a pointer to the shell that issued it and an `End()` method. Neither the shell nor its machines keep a pointer to the handle; they track it by ticket, so there is no cycle. Shutdown ends it as the core [Close](../core-guidelines/SKILL.md#close) rule says. A function that needs the exclusion takes the handle as a parameter ([examples](references/examples.md#handles)).
+- **Functional core, imperative shell**: a machine's effects are a sealed union, an interface annotated `//sumtype:decl` with an unexported marker method, one struct per effect, each documenting its delivery contract; a case in the evaluation switch never branches on the effect's fields to pick a behaviour ([examples](references/examples/patterns.md#one-behaviour-per-effect)). The `gochecksumtype` linter then rejects a non-exhaustive switch. The shell handles every effect in one exhaustive type switch. Inside a coordinator, each child's effects are translated by one method (`applyPinEffects`) that every input stepping that child calls; a dropped child effect goes through one named helper that says why and asserts what it drops. Machine-side helpers are named `apply*`, `record*` or `forward*`; `eval` is reserved for the shell's switch that performs effects. `View()` returns a value type with an `Equal(View) bool` method, which `go-cmp` uses. Inputs are commands in an internal package beside the machine (`internal/commands`): a struct of values per input with `Apply(m *state.Machine, now time.Time) ([]state.Effect, error)` calling one machine method; the shell passes them to one private `do`, and handles call private shell methods ([examples](references/examples/patterns.md#commands)).
+- **Diagrams**: the package `README.md` holds a `stateDiagram-v2` for each machine (inputs as transition labels, effects after a `/`) and a `sequenceDiagram` for each shell (lock held shown with `rect` or a note; `Close(ctx)` shown as refuse, cancel and wait, return); `doc.go` links to it ([examples](references/examples/diagrams.md#diagrams)).
+- **Handles**: a small value with a pointer to the shell that issued it and an `End()` method. Neither the shell nor its machines keep a pointer to the handle; they track it by ticket, so there is no cycle. Shutdown ends it as the core [Close](../core-guidelines/SKILL.md#close) rule says. A function that needs the exclusion takes the handle as a parameter ([examples](references/examples/lifecycle.md#handles)).
 - **Ports and adapters**: interfaces declared in the consuming package, passed to `New`; no exported setters.
-- **Strategy by descriptor**: a `switch` on a variant (version, era, backend) inside logic becomes a descriptor struct per variant with function fields ([examples](references/examples.md#descriptor)).
-- **Broadcast wake**: one `chan struct{}` field replaced under the lock and closed after `Unlock`; a waiter reads its condition and the channel in one locked method, then selects on it with `ctx.Done()` ([examples](references/examples.md#broadcast-wake)).
-- **Wait set**: a small type holding `map[key]` entries of a channel and a woken flag, with no mutex of its own (its owner calls it under the owner's lock): `park(k) <-chan struct{}`, `wake(k) chan struct{}` (closed by the owner after `Unlock`), `withdraw(k)`, each asserting the key's state with `check`. The waiter selects on its channel with `ctx.Done()` and withdraws through the owner's normal input on cancellation ([examples](references/examples.md#wait-set)).
-- **Snapshot publication**: an `atomic.Pointer[T]` to an immutable value, stored after the change commits; a reader that acts on it rechecks its version ([examples](references/examples.md#snapshot-publication)).
-- **Generations**: a `gen uint64` under the owner's lock, bumped by every invalidation; a release around I/O reads it first and applies its result only if it still matches ([examples](references/examples.md#generations)).
-- **Transactional outbox**: post-commit steps written in the same database transaction as the change, drained in order and cleared one by one ([examples](references/examples.md#transactional-outbox)).
-- **Publish and subscribe**: `Publish` after `Unlock`; events are facts; each `Subscribe` documents its full policy ([examples](references/examples.md#publish-and-subscribe)).
+- **Strategy by descriptor**: a `switch` on a variant (version, era, backend) inside logic becomes a descriptor struct per variant with function fields ([examples](references/examples/patterns.md#descriptor)).
+- **Broadcast wake**: one `chan struct{}` field replaced under the lock and closed after `Unlock`; a waiter reads its condition and the channel in one locked method, then selects on it with `ctx.Done()` ([examples](references/examples/patterns.md#broadcast-wake)).
+- **Wait set**: a small type holding `map[key]` entries of a channel and a woken flag, with no mutex of its own (its owner calls it under the owner's lock): `park(k) <-chan struct{}`, `wake(k) chan struct{}` (closed by the owner after `Unlock`), `withdraw(k)`, each asserting the key's state with `check`. The waiter selects on its channel with `ctx.Done()` and withdraws through the owner's normal input on cancellation ([examples](references/examples/patterns.md#wait-set)).
+- **Snapshot publication**: an `atomic.Pointer[T]` to an immutable value, stored after the change commits; a reader that acts on it rechecks its version ([examples](references/examples/patterns.md#snapshot-publication)).
+- **Generations**: a `gen uint64` under the owner's lock, bumped by every invalidation; a release around I/O reads it first and applies its result only if it still matches ([examples](references/examples/patterns.md#generations)).
+- **Transactional outbox**: post-commit steps written in the same database transaction as the change, drained in order and cleared one by one ([examples](references/examples/patterns.md#transactional-outbox)).
+- **Publish and subscribe**: `Publish` after `Unlock`; events are facts; each `Subscribe` documents its full policy ([examples](references/examples/patterns.md#publish-and-subscribe)).
 - **Single owner**: a pull method `Next(ctx context.Context) (T, error)` where the caller paces the loop.
 
-## Time ([examples](references/examples.md#clock))
+## Time ([examples](references/examples/lifecycle.md#clock))
 
 - Each package declares its own consumer `Clock` interface with only the methods it calls, from `Now`, `NewTimer` and `AfterFunc`.
 - One system implementation and one hand-driven fake live in a shared internal `clock` package. Only `_test.go` files import the fake (enforce).
 - Components never call `time.Now`, `time.NewTimer`, `time.AfterFunc` or `time.After` directly (enforce). Machines take `now time.Time` as an argument.
 - Tests of goroutines, waits and shutdown run inside `testing/synctest`, with timeouts driven by the fake clock.
 
-## Assertions ([examples](references/examples.md#assertions))
+## Assertions ([examples](references/examples/assertions.md#assertions))
 
 A small `check` package, gated by a `debug` build tag:
 
 - `check.Pre(ok bool, what string)` and `check.Post(ok bool, what string)` panic with the component and method name when `ok` is false in debug builds. The argument is evaluated in every build, so pass only a comparison or two.
-- `check.Slow(fn func())` runs `fn` only with the tag; without it `Slow` is empty and inlines away, callback and all. Anything that iterates, allocates, calls a method or does I/O goes inside `check.Slow(func() { ... })`. It is a function, not a constant, so a slow check reads as a separate block and cannot be mistaken for, or mixed with, the logic around it ([examples](references/examples.md#slow-checks)).
+- `check.Slow(fn func())` runs `fn` only with the tag; without it `Slow` is empty and inlines away, callback and all. Anything that iterates, allocates, calls a method or does I/O goes inside `check.Slow(func() { ... })`. It is a function, not a constant, so a slow check reads as a separate block and cannot be mistaken for, or mixed with, the logic around it ([examples](references/examples/assertions.md#slow-checks)).
 - An expensive condition, alone or several sharing one computation, is a `check.Pre`/`check.Post` inside `check.Slow`: one form for every slow check.
 - Slow checks never change state: release builds skip them.
-- A helper that relies on its caller's lock: first, split the guarded fields into a state type reachable only inside a critical-section method, so the lock is a type fact. Where that does not fit, assert `check.Held(&mu)` and name the intended acquisition site in a comment on that line (`// acquired in Deliver or Timeout`), not in the call ([examples](references/examples.md#lock-held-checks)).
+- A helper that relies on its caller's lock: first, split the guarded fields into a state type reachable only inside a critical-section method, so the lock is a type fact. Where that does not fit, assert `check.Held(&mu)` and name the intended acquisition site in a comment on that line (`// acquired in Deliver or Timeout`), not in the call ([examples](references/examples/assertions.md#lock-held-checks)).
 - `check.Held` is deliberately weak: a plain `sync.Mutex` has no owner, so it can only prove that some goroutine holds the lock (on an `RWMutex`, a read or a write hold), never that the caller does. For the same reason there is no `NotHeld` or read-hold variant: a failed `TryLock` cannot tell "I hold it" from "another goroutine holds it", so those would fire on correct code. "Must not hold" stays a comment, enforced by the lock order and by review or a model.
 - Tests, the race job and test environments build with the tag; release builds do not.
 
-## Observability ([examples](references/examples.md#metrics))
+## Observability ([examples](references/examples/observability.md#metrics))
 
-Metrics use Prometheus (`github.com/prometheus/client_golang`) ([examples](references/examples.md#metrics)):
+Metrics use Prometheus (`github.com/prometheus/client_golang`) ([examples](references/examples/observability.md#metrics)):
 
 - Each component's constructor takes a `prometheus.Registerer` and registers through `promauto.With(reg)`; no `promauto.New...` or `prometheus.MustRegister` on the default registry outside `main`.
 - Names are `snake_case`, prefixed by the component, with the base unit and type suffix: `writer_commits_total`, `writer_commit_duration_seconds`, `writer_queued_batches`.
@@ -152,7 +152,7 @@ Metrics use Prometheus (`github.com/prometheus/client_golang`) ([examples](refer
 - No code reads a metric (`testutil.ToFloat64` outside tests) to decide what to do.
 - A renamed metric keeps its old name registered, with `Help` starting `Deprecated: use <new>.`, for at least one release; a test compares the registered names against a committed list that only grows until a deprecation entry allows a removal.
 
-Traces ([examples](references/examples.md#traces)):
+Traces ([examples](references/examples/observability.md#traces)):
 
 
 - `runtime/trace`: a task per logical operation crossing goroutines, a region per stage, a region around each non-leaf lock acquisition, `trace.Log` for the job kind at shared resources. A task is the span of one operation: pass its context to every goroutine that works on it, so the trace groups their regions under it.
@@ -160,19 +160,19 @@ Traces ([examples](references/examples.md#traces)):
 - A region starts and ends on the same goroutine; work handed to another goroutine gets its own region there, under the same task's context.
 - No task per item inside a hot loop: one task per operation (a block chunk, a request), regions for its stages. No region around a leaf lock or a cheap step; it only adds noise.
 
-## Comments ([examples](references/examples.md#comments))
+## Comments ([examples](references/examples/layout.md#comments))
 
 - Doc comments on every exported identifier.
 - Mermaid diagrams go in the package doc comment in `doc.go`, or in the doc comment of the type they describe. The exceptions are a machine's `stateDiagram-v2` and a shell's `sequenceDiagram`, which go in the package's `README.md`.
 - Specification links name the section and a pinned version.
 
-## Testing ([examples](references/examples.md#testing))
+## Testing ([examples](references/examples/testing.md#testing))
 
 - Construct through `New...`, inject fakes (clock, sink, store), drive it, then `Close` and require a nil error.
-- Table tests: a slice of named cases declared inside the test, each run with `t.Run(tt.name, ...)` ([examples](references/examples.md#table-tests)).
+- Table tests: a slice of named cases declared inside the test, each run with `t.Run(tt.name, ...)` ([examples](references/examples/testing.md#table-tests)).
 - `defer goleak.VerifyNone(t)` (or the project's leak check) in each component test.
 - No package-level `var nowFunc = time.Now` seams; no `time.Sleep` to wait for an event.
-- Each machine gets a table test per input, a `pgregory.net/rapid` state-machine test against a small reference model in the test, and a native fuzz target whose seed corpus emits every effect at least once ([examples](references/examples.md#property-tests)).
-- Each invariant has a mutation proof: break the guard, see the named test fail, restore. Never commit the mutation ([examples](references/examples.md#mutation-proof)).
+- Each machine gets a table test per input, a `pgregory.net/rapid` state-machine test against a small reference model in the test, and a native fuzz target whose seed corpus emits every effect at least once ([examples](references/examples/testing.md#property-tests)).
+- Each invariant has a mutation proof: break the guard, see the named test fail, restore. Never commit the mutation ([examples](references/examples/testing.md#mutation-proof)).
 - A run that expects rapid failures passes `-rapid.nofailfile`, then checks `git status`: a failing rapid test otherwise writes a file under `testdata/rapid/`.
-- Listen on `127.0.0.1:0`, pass the `net.Listener` to the code under test, dial `ln.Addr().String()`. `httptest.NewServer` for HTTP ([examples](references/examples.md#networking-tests)).
+- Listen on `127.0.0.1:0`, pass the `net.Listener` to the code under test, dial `ln.Addr().String()`. `httptest.NewServer` for HTTP ([examples](references/examples/testing.md#networking-tests)).

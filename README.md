@@ -5,7 +5,7 @@ A Claude Code plugin with coding guidelines that Claude loads when writing, refa
 | Skill | Loads when | Holds |
 | --- | --- | --- |
 | `core-guidelines` | any code work | language-neutral rules and the review checklist; refactor steps, the design-pattern catalogue and concurrency detail in `references/` |
-| `go-guidelines` | Go code | Go rules, including lifecycle forms, effect unions and injected clocks; Do and Don't examples in `references/examples.md` |
+| `go-guidelines` | Go code | Go rules, including lifecycle forms, effect unions, injected clocks and Prometheus metrics; Do and Don't examples in topic files under `references/examples/`, indexed by `references/examples.md` |
 | `sql-guidelines` | code that talks to a relational database, in any language | parameters, static query text, bounded reads, transactions, migrations, indexes, NULL, result sets, dialects, generated query code; examples in `references/examples.md` |
 | `tla-guidelines` | TLA+ specs and TLC configs | modelling real code (goroutines, channels, locks), model-first defects, trace export and corpus replay, TLC performance and safe runs; examples in `references/examples.md` |
 
@@ -32,7 +32,8 @@ plugins/development-guidelines/
     core-guidelines/SKILL.md
     core-guidelines/references/{refactoring,patterns,concurrency}.md
     go-guidelines/SKILL.md
-    go-guidelines/references/examples.md
+    go-guidelines/references/examples.md        (index)
+    go-guidelines/references/examples/*.md      (one file per topic)
     sql-guidelines/SKILL.md
     sql-guidelines/references/examples.md
     tla-guidelines/SKILL.md
@@ -42,7 +43,7 @@ plugins/development-guidelines/
 ## Adding a language
 
 1. Create `skills/<language>-guidelines/SKILL.md` with a `description` naming the language, its file extensions and the topics it covers.
-2. State how each core rule applies in that language, plus rules that exist only there. Keep `SKILL.md` to rules; put every Do and Don't pair in `references/examples.md`, one section per rule, and link to it.
+2. State how each core rule applies in that language, plus rules that exist only there. Keep `SKILL.md` to rules; put every Do and Don't pair in `references/examples.md`, one section per rule, and link to it. Once that file passes about 600 lines, split it into topic files under `references/examples/` and keep `examples.md` as their index.
 3. Add the skill to the table above and bump `version` in `plugin.json`.
 
 ## License

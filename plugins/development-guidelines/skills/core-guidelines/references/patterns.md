@@ -38,7 +38,7 @@ A machine returns what should happen as data; the shell does it.
     - **notify-only**: it carries no data, and the receiver reads the view.
 
   An effect that fits none becomes state.
-- The evaluator does not branch on an effect's fields to choose a behaviour: different behaviours are different effects. An effect whose delivery contract would depend on one of its fields is two effects, each with its own contract ([Go example](../../go-guidelines/references/examples.md#one-behaviour-per-effect)).
+- The evaluator does not branch on an effect's fields to choose a behaviour: different behaviours are different effects. An effect whose delivery contract would depend on one of its fields is two effects, each with its own contract ([Go example](../../go-guidelines/references/examples/patterns.md#one-behaviour-per-effect)).
 - The machine carries the step; the payload stays in the shell, keyed by the step, until a component owns it.
 - Order that came from registration or from control flow becomes recorded order, checked by a grammar rather than a fixed list. Before replacing registrations with recorded steps, check whether anything registers while the list is being drained.
 - No callbacks run inside the shell. Methods take values, not closures over the caller's state; inputs are commands.
