@@ -491,7 +491,7 @@ func (m *Machine) PublishDone(id uint64) ([]Effect, error) {
 }
 ```
 
-Do: a conditional step says what it accomplishes and why only this branch does it.
+Do: a conditional step reads "If <condition>, then <effect>, in order to <goal>", and the goal is the real stake.
 
 ```go
 func (s *Set[K]) Park(k K) <-chan error {
@@ -508,9 +508,8 @@ func (s *Set[K]) Park(k K) <-chan error {
 	check.Pre(!e.parked, "a waiter parks once")
 	e.parked = true
 
-	// A wake already came, so both sides have used the entry: drop it, or
-	// the map keeps one entry per finished wait. A park with no wake yet
-	// leaves it for Wake to find and drop.
+	// If the wake already came, both sides are done with the entry, so drop
+	// it in order to keep the map bounded: keys are never reused.
 	if e.woken {
 		delete(s.entries, k)
 	}
@@ -519,7 +518,7 @@ func (s *Set[K]) Park(k K) <-chan error {
 }
 ```
 
-Don't: a purpose in the abstract, which leaves the reader to work out what the delete achieves and why it waits for the other side.
+Don't: an outcome with no stake. "None outlives both" and "one entry per finished wait" say what happens, not why it matters; the reader still has to discover that keys never repeat, so a kept entry is a leak.
 
 ```go
 	// The second party removes the entry, so none outlives both.
