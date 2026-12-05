@@ -460,6 +460,67 @@ type Pool struct {
 }
 ```
 
+## Step comments
+
+Do: one short line per step, saying why it runs and what it buys.
+
+```go
+func (m *Machine) PublishDone(id uint64) ([]Effect, error) {
+	// A stale or forged id must not end another writer's publish.
+	if id == 0 || id != m.inflight {
+		return nil, ErrNotPublishing
+	}
+
+	// Free the slot first, so the drain below can admit the next writer.
+	w := m.writers[id]
+	delete(m.writers, id)
+	m.inflight = 0
+
+	// Readers may only see a generation once it is published.
+	fx, err := m.publish.Published(w.generation)
+	check.Post(err == nil, "publish requests are monotone")
+
+	// Waiters on this generation settle now; pins released by the publish
+	// may unblock queued writers.
+	out := forwardSettles(fx, nil)
+	out = m.drain(m.applyPinEffects(m.pins.PublishDone(), 0, out))
+
+	m.verify()
+
+	return out, err
+}
+```
+
+Don't: comments that restate each line, or a paragraph where a line will do.
+
+```go
+func (m *Machine) PublishDone(id uint64) ([]Effect, error) {
+	// Check that the id is not zero and equals inflight.
+	if id == 0 || id != m.inflight {
+		return nil, ErrNotPublishing
+	}
+
+	// Get the writer, delete it from the map and set inflight to zero.
+	w := m.writers[id]
+	delete(m.writers, id)
+	m.inflight = 0
+
+	// Here we call Published on the publish machine. Historically this was
+	// done after the drain, but that ordering caused a problem where readers
+	// could, in some interleavings involving rollbacks and pins, observe a
+	// generation that had not yet been published, so it was moved up here.
+	fx, err := m.publish.Published(w.generation)
+	check.Post(err == nil, "publish requests are monotone")
+
+	out := forwardSettles(fx, nil)
+	out = m.drain(m.applyPinEffects(m.pins.PublishDone(), 0, out))
+
+	m.verify()
+
+	return out, err
+}
+```
+
 ## Comments
 
 Do:
