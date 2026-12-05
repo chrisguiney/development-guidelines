@@ -92,6 +92,7 @@ A component has one of three forms, chosen by what it owns:
 Go forms of the patterns in `core-guidelines` (catalogue: its `references/patterns.md`).
 
 - **Functional core, imperative shell**: a machine's effects are a sealed union, an interface annotated `//sumtype:decl` with an unexported marker method, one struct per effect, each documenting its class. The `gochecksumtype` linter then rejects a non-exhaustive switch. The shell handles every effect in one exhaustive type switch. `View()` returns a value type with an `Equal(View) bool` method, which `go-cmp` uses.
+- **Diagrams**: the package `README.md` holds a `stateDiagram-v2` for each machine (inputs as transition labels, effects after a `/`) and a `sequenceDiagram` for each shell (lock held shown with `rect` or a note); `doc.go` links to it ([examples](references/examples.md#diagrams)).
 - **Handles**: a small value with a pointer to the shell that issued it and an `End()` method. Neither the shell nor its machines keep a pointer to the handle; they track it by ticket, so there is no cycle. A function that needs the exclusion takes the handle as a parameter ([examples](references/examples.md#handles)).
 - **Ports and adapters**: interfaces declared in the consuming package, passed to `New`; no exported setters.
 - **Strategy by descriptor**: a `switch` on a variant (version, era, backend) inside logic becomes a descriptor struct per variant with function fields.
@@ -127,7 +128,7 @@ A small `check` package, gated by a `debug` build tag:
 ## Comments ([examples](references/examples.md#comments))
 
 - Doc comments on every exported identifier.
-- Mermaid diagrams go in the package doc comment in `doc.go`, or in the doc comment of the type they describe.
+- Mermaid diagrams go in the package doc comment in `doc.go`, or in the doc comment of the type they describe. The exceptions are a machine's `stateDiagram-v2` and a shell's `sequenceDiagram`, which go in the package's `README.md`.
 - Specification links name the section and a pinned version.
 
 ## Testing ([examples](references/examples.md#testing))

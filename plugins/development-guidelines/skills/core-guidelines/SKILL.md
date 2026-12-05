@@ -110,7 +110,7 @@ Everything from outside the process is hostile until validated: requests, peers,
 
 Reach for a recognised pattern when the problem is the one it solves, and name it in the package documentation. The ones in use, each detailed in the catalogue:
 
-1. **Functional core, imperative shell**: side-effect-free machines return effects as data; one thin shell with one leaf lock steps them and performs the effects. One evaluation switch handles every effect; each effect has one class (idempotent, versioned, acknowledged, notify-only) or becomes state.
+1. **Functional core, imperative shell**: side-effect-free machines return effects as data; one thin shell with one leaf lock steps them and performs the effects. One evaluation switch handles every effect; each effect has one class (idempotent, versioned, acknowledged, notify-only) or becomes state. Every machine has a Mermaid state diagram, and every shell a Mermaid sequence diagram, in its folder's `README.md`, updated in the same commit as the code.
 2. **Handles**: an obligation that outlives a call is a value from `Start`, closed by `End`; holding it is the proof. A handle may point at its issuer; the issuer and its machines never point at the handle.
 3. **Turns, permits and pins**: exclusions as machine state, granted FIFO, never the shell lock.
 4. **Ports and adapters**: consumer-declared interfaces, injected through the constructor, forming a DAG.
@@ -173,7 +173,7 @@ State each function's contract as pre- and post-condition checks that run in deb
 - Public API gets proper doc comments.
 - **Link to the specification** the code implements (RFC, CIP, protocol or format spec, formal model, upstream source file), to the section, at a pinned version where the spec changes over time.
 - Don't cite an issue or pull request as a stand-in for the reason. A citation is fine in addition, for history on a problem that keeps coming back.
-- Draw component structure, lock order and data flow as Mermaid in the source file the diagram describes, so it changes with the code.
+- Draw component structure, lock order and data flow as Mermaid in the source file the diagram describes, so it changes with the code. The exceptions are a state machine's state diagram and a shell's sequence diagram, which live in the folder's `README.md` (see Design patterns).
 
 ## Testing
 
@@ -200,7 +200,7 @@ A unit test package stays under 60 seconds and 2 GiB under the race detector.
 - [ ] Names short and plain; no umbrella or `-erer` names; each type has one responsibility
 - [ ] Methods grouped by type, constructors under their type, free functions last; steps separated by blank lines; values built once, complete; every field documented
 - [ ] Pure computation apart from I/O; interfaces narrow and declared by the consumer
-- [ ] Machines free of locks, clocks, goroutines and I/O; exclusions over I/O are handles; every effect classed and handled in one switch
+- [ ] Machines free of locks, clocks, goroutines and I/O; exclusions over I/O are handles; every effect classed and handled in one switch; a state diagram per machine and a sequence diagram per shell in the folder's `README.md`, matching the code
 - [ ] I/O reports errors, wrapped with context; no secrets in errors or logs; structured logs with readable units
 - [ ] Input validated at the boundary, reads bounded, SQL parameterized, no shell
 - [ ] No lock in a public API; each lock taken only by its own type; no circular pointers; locks documented and ranked; none held across blocking work; no atomics beside a lock
