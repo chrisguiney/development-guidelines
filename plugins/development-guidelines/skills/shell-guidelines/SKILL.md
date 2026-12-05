@@ -49,7 +49,27 @@ These differences have broken real agent commands:
 - A background helper (a load generator, a server) is stopped by a `trap` or `timeout` that runs even when the parent dies. A `kill` at the end of the command leaks it on any early exit.
 - When something stalls for a minute with no progress, collect evidence (a goroutine dump, `ps -p <pid> -o command=`) and move on rather than waiting longer.
 
-## macOS and GNU tools ([examples](references/examples.md#macos-and-gnu-tools))
+## Termination and child processes ([examples](references/examples.md#termination-and-child-processes))
+
+Every command and script ends, and leaves no process behind, on a clean exit or an error exit alike.
+
+- Bound anything that can hang: a test `-timeout`, a client `--max-time`, `timeout` (where present), the tool's own limit. A command that waits on a network, a lock or a child has a deadline.
+- Every child you start is stopped and waited for before you exit. Record its pid (`pids+=("$!")`) and stop it in an `EXIT` trap: `kill` the pids, then `wait` for them, so none outlives you. A trap on `EXIT` runs on success, on `set -e` failure and on `exit`. Add `INT` and `TERM` handlers that exit, so a signal also runs the `EXIT` trap.
+- Don't detach: no `nohup`, `disown`, `setsid` or `&` without a matching `wait`, unless leaving a long-lived service running is the job, and then say so and record its pid.
+- After a run that started helpers, check that none survived: `pgrep -P <pid>`, or `ps -p <pid>` for each recorded pid. A survivor is a defect to fix, not to ignore.
+- Prefer `exec` in a wrapper whose last step is the real program: it replaces the wrapper, so signals reach the program and no shell is left waiting.
+
+## Scripts ([examples](references/examples.md#scripts))
+
+These rules apply to every script file, including a throwaway script in a scratch directory.
+
+- Start with `#!/usr/bin/env bash` and `set -euo pipefail`: stop at the first failure, treat an unset variable as an error, and fail a pipeline when any stage fails.
+- Know where `set -e` does not stop the script: inside an `if`, `while` or `until` condition, on the left of `&&` or `||`, in a negated command, and in `local x=$(cmd)` (the status is `local`'s). Assign first, then declare, or check the status explicitly.
+- Clean up with traps: one `trap cleanup EXIT` that removes temp files (`mktemp -d`), stops and waits for children, and restores anything changed. Write `cleanup` so it is safe to run twice and when setup stopped halfway.
+- Print errors to stderr, and exit non-zero with a message that names what failed.
+- Keep all output: no `| tail` or `| head` on a step's output in a script. Logs are for reading later.
+
+[examples](references/examples.md#macos-and-gnu-tools))
 
 - `sed -i` needs a suffix argument on macOS (`sed -i '' ...`) and must not have one on GNU. For edits, prefer a short script (see File edits).
 - macOS lacks `timeout`, `flock` and `grep -P`, and its `date`, `stat`, `readlink -f`, `xargs -r` and `find` differ. Check with `command -v` before relying on one. In a script, require GNU tools by name (`gtimeout`) or say what is needed.
@@ -93,6 +113,6 @@ These differences have broken real agent commands:
 | a shebang | n/a | `#!/usr/bin/env bash`; never rely on the caller's shell |
 | zsh-only syntax | only if the tool's shell is zsh | never in a `bash` script |
 | `trap` for cleanup | for background helpers | yes, for temp files and children |
-| long loops, functions, retries | put them in a scratch script file | yes |
+| long loops, functions, retries | put them in a scratch script file, which follows every script rule | yes |
 
 A command longer than a dozen lines, or one you will run more than twice, belongs in a script file in your scratch directory, run with `bash <file>`. It can be read, re-run and fixed without re-typing it.

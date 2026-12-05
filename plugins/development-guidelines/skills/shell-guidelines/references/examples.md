@@ -198,6 +198,116 @@ Don't: read it through a pipe that truncates it.
 ps aux | grep dingo | head
 ```
 
+## Termination and child processes
+
+Do: record every child, stop it and wait for it in an `EXIT` trap, and let signals run that trap.
+
+```sh
+#!/usr/bin/env bash
+set -euo pipefail
+
+pids=()
+cleanup() {
+  # Stop every child we started, then wait so none outlives the script.
+  if ((${#pids[@]})); then
+    kill "${pids[@]}" 2>/dev/null || true
+    wait "${pids[@]}" 2>/dev/null || true
+  fi
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+./bin/server --port 0 & pids+=("$!")
+./bin/loadgen --duration 30s & pids+=("$!")
+go test -timeout 120s -run TestUnderLoad ./store/
+```
+
+Don't: start children with no trap. A failing test or a Ctrl-C leaves the server and the load generator running.
+
+```sh
+#!/usr/bin/env bash
+./bin/server --port 0 &
+./bin/loadgen &
+go test -run TestUnderLoad ./store/
+kill %1 %2
+```
+
+Do: give anything that can hang a deadline.
+
+```sh
+curl --fail --max-time 10 "$url"
+go test -timeout 240s ./...
+```
+
+Don't: wait without a bound.
+
+```sh
+curl "$url"
+while ! nc -z localhost 8080; do sleep 1; done
+```
+
+Do: check that nothing survived a run that started helpers.
+
+```sh
+pgrep -P "$$" || echo "no children left"
+```
+
+Don't: detach a helper so it outlives the run.
+
+```sh
+nohup ./bin/server >/dev/null 2>&1 &
+disown
+```
+
+Do: `exec` the real program at the end of a wrapper.
+
+```sh
+#!/usr/bin/env bash
+set -euo pipefail
+export GOMAXPROCS=4
+exec ./bin/server "$@"
+```
+
+## Scripts
+
+Do: every script, scratch scripts too, starts strict and cleans up with a trap.
+
+```sh
+#!/usr/bin/env bash
+set -euo pipefail
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+go test -c -o "$work/store.test" ./store/
+"$work/store.test" -test.timeout 120s -test.run 'TestScan'
+```
+
+Don't: a scratch script without `set -e` or a trap. A failed build runs a stale binary, and the temp directory is left behind.
+
+```sh
+work=/tmp/scan
+mkdir -p $work
+go test -c -o $work/store.test ./store/
+$work/store.test -test.run TestScan
+```
+
+Do: assign, then check, where `set -e` would not stop.
+
+```sh
+out=$(git rev-parse HEAD)
+local rev
+rev=$(git rev-parse HEAD)
+```
+
+Don't: rely on `set -e` in a place it does not reach.
+
+```sh
+local rev=$(git rev-parse HEAD)   # failure is ignored: the status is local's
+if ! check; then :; fi            # set -e never fires inside a condition
+```
+
 ## macOS and GNU tools
 
 Do: check that a tool exists before you depend on it.
@@ -317,7 +427,7 @@ Do: in an agent command, trim output and print the status.
 cd /src/app && go vet ./... > /scratch/task/vet.log 2>&1; echo "exit $?"; head -30 /scratch/task/vet.log
 ```
 
-Do: in a script, fail fast, clean up, and keep all output.
+Do: in a script, fail fast, clean up, and keep all output (see Scripts).
 
 ```sh
 #!/usr/bin/env bash
