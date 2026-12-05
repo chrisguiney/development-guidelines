@@ -1103,53 +1103,74 @@ var Events = make(chan Event, 64) // full: block? drop? nobody says
 
 ## Lifecycle
 
-Do: a goroutine owner starts in `New`; `Close(ctx)` refuses new work, then stops and joins.
+Do: a goroutine owner starts in `New`; `Close(ctx)` refuses, cancels and waits, and returns only once the loop has exited ([Close](../../core-guidelines/SKILL.md#close)).
 
 ```go
 // New starts the flush loop. Close stops it.
-func New(clk Clock, sink Sink, every time.Duration) *Batcher {
-	ctx, cancel := context.WithCancel(context.Background())
+func New(clk Clock, sink Sink, every time.Duration, logger *slog.Logger) *Batcher {
+	var (
+		stop, cancel   = context.WithCancel(context.Background())
+		abort, abandon = context.WithCancel(context.Background())
+	)
+
 	b := &Batcher{
-		clk:    clk,
-		sink:   sink,
-		every:  every,
-		cancel: cancel,
-		done:   make(chan struct{}),
+		clk:     clk,
+		sink:    sink,
+		every:   every,
+		logger:  logger.With("component", "batcher"),
+		cancel:  cancel,
+		abandon: abandon,
+		done:    make(chan struct{}),
 	}
 
-	go b.loop(ctx)
+	go b.loop(stop, abort)
 
 	return b
 }
 
-// Close refuses new items (Add returns ErrClosed from now on), stops the
-// flush loop, which flushes what is queued on its way out, and waits for it
-// until ctx ends.
+// Close refuses new items (Add returns ErrClosed from now on) and stops the
+// flush loop, which flushes what is queued on its way out. If ctx ends
+// first, Close abandons that last flush and logs that it is still waiting.
+// It returns only once the loop has exited, with the loop's error.
 func (b *Batcher) Close(ctx context.Context) error {
-	b.refuse()
+	if !b.refuse() {
+		return ErrClosed
+	}
+
 	b.cancel()
 
 	select {
 	case <-b.done:
-		return nil
 	case <-ctx.Done():
-		return fmt.Errorf("close batcher: flush loop still writing: %w", ctx.Err())
+		b.logger.Warn("close waiting for the flush loop", "queued", b.queued())
+		b.abandon()
+		<-b.done
 	}
+
+	return b.err
 }
-// refuse marks the batcher closed; Add checks it under the same lock.
-func (b *Batcher) refuse() {
+
+// refuse marks the batcher closed and reports whether this call did; Add
+// checks the same flag under the same lock.
+func (b *Batcher) refuse() bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
+	if b.closed {
+		return false
+	}
+
 	b.closed = true
+
+	return true
 }
 ```
 
 Do: one deadline for the whole shutdown, one `Close` per component, producers before consumers.
 
 ```go
-func (s *Server) Close() error {
-	ctx, cancel := context.WithTimeout(context.Background(), s.closeTimeout)
+func (s *Server) Close(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, s.closeTimeout)
 	defer cancel()
 
 	return errors.Join(
@@ -1180,13 +1201,29 @@ for {
 }
 ```
 
-Don't: a value that is unusable until `Start`, a `Close` that cannot be bounded, and a ticker nobody stops.
+Don't: a value that is unusable until `Start`, a `Close` with no context to escalate on, and a ticker nobody stops.
 
 ```go
 b := NewBatcher(sink)
 b.Start() // a goroutine with no context, no join, time.Tick inside
 ...
-b.Close() // no context: cannot bound the wait or say what hung
+b.Close() // no context: nothing tells it when to stop waiting politely
+```
+
+Don't: a `Close` that gives up when its context ends. The loop is still writing after `Close` returns, so the caller tears down the sink under it.
+
+```go
+func (b *Batcher) Close(ctx context.Context) error {
+	b.refuse()
+	b.cancel()
+
+	select {
+	case <-b.done:
+		return nil
+	case <-ctx.Done():
+		return fmt.Errorf("close batcher: %w", ctx.Err()) // the loop outlives Close
+	}
+}
 ```
 
 Don't: each component picks its own timeout, so shutdown takes their sum, and producers keep running while consumers close.
@@ -1459,7 +1496,14 @@ sequenceDiagram
   M-->>S: effects [Changed]
   deactivate S
   C->>S: Close(ctx)
+  activate S
+  Note over S: mu held
+  S->>M: Close()
+  M-->>S: effects [Refused, Cancel(outstanding)]
+  deactivate S
+  Note over S: wait for every Permit.End(); on ctx.Done() escalate, log, keep waiting
   S->>W: join
+  S-->>C: nil, no permit outstanding
 ```
 ````
 
@@ -1495,9 +1539,9 @@ func (p Permit) End()
 // flush needs the permit, so it cannot run without one.
 func (g *Gate) flush(p Permit, b Batch) error
 
-// Close refuses new permits, then waits for the outstanding one to end. When
-// it returns no permit is outstanding; if ctx ends first the error names the
-// permits still held.
+// Close refuses new permits, cancels the outstanding one's context and waits
+// for its End. If ctx ends first it logs the permits still held and keeps
+// waiting; it returns only when none is outstanding.
 func (g *Gate) Close(ctx context.Context) error
 ```
 

@@ -147,16 +147,24 @@ Reach for a recognised pattern when the problem is the one it solves, and name i
 - Every background task has one owner, one cancellation signal and one join point. The owner that starts it stops it; every blocking operation observes cancellation; timeouts come from the cancellation context, never a bare wait.
 - **Every sleep is interruptible.** A delay, backoff or retry wait ends as soon as the cancellation signal fires, so shutdown never waits for a sleep to run out.
 - Lifecycle takes one of three forms, chosen by what the component owns:
-    1. owns goroutines: the constructor starts them; `Close(ctx)` is the one shutdown call: it refuses new work first, then stops and joins them, and names what it was still waiting on if the context ends;
+    1. owns goroutines: the constructor starts them; `Close(ctx)` is the one shutdown call ([Close](#close));
     2. owns none: its handles are its lifecycle, and it has no lifecycle methods;
     3. a loop its caller drives: a blocking pull method (`Next(ctx)`).
 
   No separate `Start` after the constructor.
-- **No handle outlives its shell's `Close`.** A handle is ended by its owner before `Close`, or ended or invalidated by `Close`. When `Close` returns every handle is finished, and a later `End()` is a no-op or returns the closed error without touching released state.
-- One call manages shutdown: no separate step that refuses work before `Close`. The top-level close computes one deadline and passes it to every component's close.
-- Close order: producers first, then the loops they feed, timers and drivers last. Inside each close: refuse new work, stop, join. A loop blocked on I/O may return only through a timer.
+- The top-level close computes one deadline and passes it to every component's close. Close order: producers first, then the loops they feed, timers and drivers last. A loop blocked on I/O may return only through a timer.
 - A method returns an error only if it can observe closed, does I/O that can fail, or waits on a context that can end. Enqueues and releases return nothing.
 - Never start a background task from a callback another component runs; the callback enqueues on the owner, and the enqueue never blocks while the caller holds an exclusion the owner needs.
+
+#### Close
+
+This is the one statement of what `Close(ctx)` does; other rules, skills and examples link here. `Close` initiates shutdown and finishes it, in three steps:
+
+1. **Refuse.** New work and new handles get the closed error from now on. Refusing is the first step of `Close`, never a separate public call.
+2. **Cancel and wait.** `Close` starts cancellation of outstanding work and waits for every task it owns and every handle it issued to finish. Handles respect cancellation but may complete their in-flight work.
+3. **Return.** `Close` returns only once all of them have finished. **When `Close` returns, no handle is outstanding** and no task is running; a later `End()` is a no-op or returns the closed error without touching released state.
+
+The context does not cut the wait short. When it ends first, `Close` escalates cancellation (aborts the in-flight work it was letting finish, ends handles whose work can be abandoned safely) and may log the handles and tasks it is still waiting on, but it still returns only after they finish.
 
 ## Assertions
 
@@ -206,11 +214,11 @@ A unit test package stays under 60 seconds and 2 GiB under the race detector.
 - [ ] Names short and plain; no umbrella or `-erer` names; functions that do work start with a verb; each type has one responsibility
 - [ ] Methods grouped by type, constructors under their type, free functions last; steps separated by blank lines; values built once, complete; every field documented
 - [ ] Pure computation apart from I/O; interfaces narrow and declared by the consumer
-- [ ] Machines free of locks, clocks, goroutines and I/O; exclusions over I/O are handles; every effect has one delivery contract and one behaviour, handled in one switch; a state diagram per machine and a sequence diagram per shell in the folder's `README.md` (handles end before `Close` returns), matching the code
+- [ ] Machines free of locks, clocks, goroutines and I/O; exclusions over I/O are handles; every effect has one delivery contract and one behaviour, handled in one switch; a state diagram per machine and a sequence diagram per shell in the folder's `README.md`, matching the code
 - [ ] I/O reports errors, wrapped with context; no secrets in errors or logs; structured logs with readable units
 - [ ] Input validated at the boundary, reads bounded, SQL parameterized, no shell
 - [ ] No lock in a public API; each lock taken only by its own type; no circular pointers; locks documented and ranked; none held across blocking work; no atomics beside a lock
-- [ ] Every background task owned, cancellable and joined; one of the three lifecycle forms; one close call, one deadline; no handle outstanding when `Close` returns; every sleep interruptible
+- [ ] Every background task owned, cancellable and joined; one of the three lifecycle forms; one close call, one deadline; `Close` refuses, cancels and waits for every handle ([Close](#close)); every sleep interruptible
 - [ ] Checks relate state, hold in every legal state and have a mutation that they catch; no metric renamed or removed
 - [ ] Unit tests through constructors, time injected, no sleeps, leak-checked, machines fuzzed, sockets on port 0
 - [ ] Serialized paths measured if touched

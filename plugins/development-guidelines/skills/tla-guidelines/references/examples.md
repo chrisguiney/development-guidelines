@@ -129,6 +129,80 @@ Unlock  == holder = self /\ holder' = None
 
 Don't: `LockSendUnlock == CanSend("queue") /\ Send("queue", msg)` as one step: the lock is never observed held while the send blocks, so the deadlock with a goroutine that needs `mu` to drain the queue is unreachable.
 
+## Handles
+
+Do: handles are a count of obligations; `Close` is one process whose steps are refuse, then cancel and wait, then return.
+
+```tla
+VARIABLES held, closePc, refused, cancelled, escalated
+
+Start  == /\ ~refused                            \* StartWrite: refused after Close begins
+          /\ held' = held + 1
+          /\ UNCHANGED <<closePc, refused, cancelled, escalated>>
+End    == /\ held > 0                            \* Permit.End()
+          /\ held' = held - 1
+          /\ UNCHANGED <<closePc, refused, cancelled, escalated>>
+
+\* Close(ctx): refuse first, as Close's own step.
+Refuse == /\ closePc = "idle"
+          /\ refused' = TRUE
+          /\ closePc' = "cancel"
+          /\ UNCHANGED <<held, cancelled, escalated>>
+Cancel == /\ closePc = "cancel"
+          /\ cancelled' = TRUE
+          /\ closePc' = "wait"
+          /\ UNCHANGED <<held, refused, escalated>>
+Return == /\ closePc = "wait"
+          /\ held = 0                            \* waits even after escalation
+          /\ closePc' = "returned"
+          /\ UNCHANGED <<held, refused, cancelled, escalated>>
+
+\* ctx ends before the holders finish: Close cancels harder, and still waits.
+Escalate == /\ closePc = "wait" /\ ~escalated
+            /\ escalated' = TRUE
+            /\ UNCHANGED <<held, closePc, refused, cancelled>>
+
+NoHandleAfterClose == closePc = "returned" => held = 0
+```
+
+Mutation: drop `held = 0` from `Return`; `NoHandleAfterClose` fails with one handle held.
+
+Don't: refusing as an action any caller can take, or a `Close` that returns when its context ends.
+
+```tla
+Seal    == refused' = TRUE /\ UNCHANGED <<held, closePc, cancelled, escalated>>   \* a public step
+Timeout == /\ closePc = "wait" /\ escalated
+           /\ closePc' = "returned"                                            \* returns with handles held
+           /\ UNCHANGED <<held, refused, cancelled, escalated>>
+```
+
+## Cancellation
+
+Do: cancellation is a flag each blocked step can take; a holder that sees it may finish its in-flight step before it ends.
+
+```tla
+\* select { case <-ctx.Done(): return ctx.Err(); case q <- item: }
+SendOrCancel(p) == /\ pc[p] = "send"
+                   /\ \/ /\ CanSend("q") /\ Send("q", item[p])
+                         /\ pc' = [pc EXCEPT ![p] = "flush"]
+                      \/ /\ cancelled
+                         /\ pc' = [pc EXCEPT ![p] = "end"]
+                         /\ UNCHANGED <<buf, closed, panicked>>
+                   /\ UNCHANGED cancelled
+
+\* An in-flight flush is not interrupted: it completes, then the holder ends.
+Flush(p) == /\ pc[p] = "flush" /\ pc' = [pc EXCEPT ![p] = "end"]
+            /\ UNCHANGED <<buf, closed, panicked, cancelled>>
+```
+
+Don't: a blocked step with no cancelled branch (it can block forever, and `Close` with it), or a cancel that ends every holder in the same step, which hides the in-flight work `Close` must wait for.
+
+```tla
+CancelAll == /\ cancelled' = TRUE
+             /\ pc' = [p \in Holders |-> "end"]     \* nothing finishes its flush
+             /\ UNCHANGED <<buf, closed, panicked>>
+```
+
 ## Bounded queues
 
 Do: `Cap["sendQueue"] = 80` as in the code, or a small constant that still lets it fill in the model (2 or 3).
