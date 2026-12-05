@@ -62,7 +62,7 @@ A change either refactors or changes behaviour, never both. Mixed together, a re
 - No `-erer` names. A name must not suggest another concept: `st` for a step reads as state.
 - Module and package names are one plain word; no `utils`, `common` or two words run together.
 - Name a function for the one thing it does.
-- A function that does work (mutates, translates, records, performs) is named with a verb: `applyTurnEffects`, `recordRequest`, `liftSettles`. A noun or past participle (`turnEffects`, `admitted`, `settles`) reads as an accessor, and nouns are kept for accessors that return state (`View`, `Generations`).
+- A function that does work (mutates, translates, records, performs) is named with a verb: `applyTurnEffects`, `recordRequest`, `forwardSettles`. A noun or past participle (`turnEffects`, `admitted`, `settles`) reads as an accessor, and nouns are kept for accessors that return state (`View`, `Generations`).
 
 ## Size
 
