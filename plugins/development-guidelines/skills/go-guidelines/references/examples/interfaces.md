@@ -75,7 +75,7 @@ type BatchManager interface {
 
 ## One-method interfaces
 
-Do: one behaviour per interface, after the `io` package; a wider contract is composed, and one type implements several small interfaces.
+Do: aim for one behaviour per interface, after the `io` package; a wider contract is composed, and one type implements several small interfaces. An interface the consumer uses as a unit may keep two or three methods.
 
 ```go
 // Committer makes a batch durable.
@@ -107,7 +107,7 @@ func (s *Store) Commit(ctx context.Context, b Batch) error { ... }
 func (s *Store) Sync(ctx context.Context) error { ... }
 ```
 
-Don't: grow one interface method by method until every consumer depends on all of it and every fake must implement all of it.
+Don't: grow one interface past the cap, method by method, until every consumer depends on all of it and every fake must implement all of it. Equally, don't split a three-method interface the consumer uses as a whole just to reach one method.
 
 ```go
 type Store interface {
