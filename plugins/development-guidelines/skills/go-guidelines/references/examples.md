@@ -1232,6 +1232,54 @@ stateDiagram-v2
 Do: the shell's `README.md` has a sequence diagram of each main operation, with the handle lifecycle and where the lock is held.
 
 ````markdown
+## Commands
+
+Do: an input is a value with one `Apply`; the shell runs it through one private entry.
+
+```go
+package command
+
+// Leave ends the turn held by Ticket.
+type Leave struct {
+	// Ticket is the turn being left.
+	Ticket turns.Ticket
+}
+
+// Apply steps m with the leave.
+func (c Leave) Apply(m *state.Machine, now time.Time) ([]state.Effect, error) {
+	return m.Leave(c.Ticket, now)
+}
+```
+
+```go
+// leave ends turn t; Turn.End calls it.
+func (s *Shell) leave(t turns.Ticket) error {
+	return s.do(command.Leave{Ticket: t})
+}
+
+// do locks, applies cmd, unlocks and performs the effects.
+func (s *Shell) do(cmd command.Input) error {
+	st, err := s.apply(cmd)
+	if err != nil {
+		return fmt.Errorf("%T: %w", cmd, err)
+	}
+
+	s.eval(st)
+
+	return nil
+}
+```
+
+Don't: a handle that builds a closure over the machine and hands it to the shell.
+
+```go
+func (t Turn) End() error {
+	return t.do(func(m *state.Machine, now time.Time) ([]state.Effect, error) {
+		return m.Leave(t.ticket, now)
+	})
+}
+```
+
 ## Shell
 
 ```mermaid
