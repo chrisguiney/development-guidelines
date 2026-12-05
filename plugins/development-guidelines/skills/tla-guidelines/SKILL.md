@@ -1,6 +1,6 @@
 ---
 name: tla-guidelines
-description: TLA+ and TLC rules for modelling real code, Go services in particular: model-first defects, concurrency and lifecycle, deadlock and liveness, TLC performance and safe runs, verification discipline, and trace export and corpus replay. Use before writing, extending, optimising or reviewing any .tla spec or .cfg file, together with core-guidelines.
+description: TLA+ and TLC rules for modelling real code, Go services in particular - model-first defects, concurrency and lifecycle, deadlock and liveness, TLC performance and safe runs, verification discipline, and trace export and corpus replay. Use before writing, extending, optimising or reviewing any .tla spec or .cfg file, together with core-guidelines.
 ---
 
 # TLA+ guidelines

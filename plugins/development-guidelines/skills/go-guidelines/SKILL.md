@@ -56,19 +56,18 @@ Go applications of `core-guidelines`, plus Go-only rules. Every rule has a Do an
 
 - Components live under `internal/`. A component never imports the package that assembles it, and never imports another component's concrete type (enforce).
 - Define an interface in the package that uses it, with only the methods that package calls: 1 to 3, for one purpose.
+- **The best interface has one method.** `io.Reader`, `io.Writer` and `io.Closer` each name one behaviour, so anything can satisfy them and a fake is a few lines. Wider contracts are composed from them (`io.ReadWriter`, `io.ReadCloser`), never grown: a type implements several small interfaces, and a consumer that needs two behaviours embeds both ([examples](references/examples/interfaces.md#one-method-interfaces)).
 - **Accept interfaces, return concrete types.** No `IStore`, `StoreInterface` or `StoreImpl`; no interface mirroring a struct; no interface declared next to its only implementation "for mocking".
 - An interface in an exported signature is exported and documented. Name single-method interfaces for the method (`Reader`, `Committer`), or a role noun where the `-er` form reads badly (`Sink`, `Source`); never `-erer`.
 - Add an interface when a second implementation or a test fake needs it, not in advance.
 - Pure functions apart from I/O ([examples](references/examples/interfaces.md#pure-computation)).
 
-## Errors and logging ([examples](references/examples/errors-and-input.md#errors))
+## Errors ([examples](references/examples/errors-and-input.md#errors))
 
 - A function that does I/O returns `error`. No `panic`, no `_ =` on an I/O error, no log-and-continue.
 - Wrap with `fmt.Errorf("load key %s: %w", id, err)`; `%w` keeps `errors.Is` and `errors.As` working. A bare `return err` loses which call failed.
 - Types holding secrets implement `String`, `GoString`, `Format`, `MarshalJSON` and `LogValue` to redact.
 - Never log an error that `errors.Is(err, context.Canceled)`: return it and stay quiet. `context.DeadlineExceeded` is a timeout and is logged or returned like any other failure ([examples](references/examples/errors-and-input.md#cancellation)).
-- Log with `log/slog` key-value attributes; take a `*slog.Logger` in the constructor with the component attached (`logger.With("component", "writer")`) ([examples](references/examples/errors-and-input.md#logging)).
-- Durations as `time.Duration` rounded (`1.42s`), bytes formatted (`12 MiB`), ratios as percentages. Convert a `float64` before logging so `slog` never prints `1.2582912e+07`.
 
 ## Untrusted input ([examples](references/examples/errors-and-input.md#untrusted-input))
 
@@ -141,7 +140,13 @@ A small `check` package, gated by a `debug` build tag:
 - `check.Held` is deliberately weak: a plain `sync.Mutex` has no owner, so it can only prove that some goroutine holds the lock (on an `RWMutex`, a read or a write hold), never that the caller does. For the same reason there is no `NotHeld` or read-hold variant: a failed `TryLock` cannot tell "I hold it" from "another goroutine holds it", so those would fire on correct code. "Must not hold" stays a comment, enforced by the lock order and by review or a model.
 - Tests, the race job and test environments build with the tag; release builds do not.
 
-## Observability ([examples](references/examples/observability.md#metrics))
+## Observability ([examples](references/examples/observability.md#logging))
+
+Logging ([examples](references/examples/observability.md#logging)):
+
+- Log with `log/slog` key-value attributes; take a `*slog.Logger` in the constructor with the component attached (`logger.With("component", "writer")`) ([examples](references/examples/observability.md#logging)).
+- Durations as `time.Duration` rounded (`1.42s`), bytes formatted (`12 MiB`), ratios as percentages. Convert a `float64` before logging so `slog` never prints `1.2582912e+07`.
+- What is logged, and when, follows the Errors section: never log a cancellation, never log and continue past an I/O error.
 
 Metrics use Prometheus (`github.com/prometheus/client_golang`) ([examples](references/examples/observability.md#metrics)):
 
@@ -153,7 +158,6 @@ Metrics use Prometheus (`github.com/prometheus/client_golang`) ([examples](refer
 - A renamed metric keeps its old name registered, with `Help` starting `Deprecated: use <new>.`, for at least one release; a test compares the registered names against a committed list that only grows until a deprecation entry allows a removal.
 
 Traces ([examples](references/examples/observability.md#traces)):
-
 
 - `runtime/trace`: a task per logical operation crossing goroutines, a region per stage, a region around each non-leaf lock acquisition, `trace.Log` for the job kind at shared resources. A task is the span of one operation: pass its context to every goroutine that works on it, so the trace groups their regions under it.
 - Task and region names are constants in one package. End regions with `defer` or `trace.WithRegion` so an early return cannot leave one open.

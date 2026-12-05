@@ -1,6 +1,30 @@
-# Go examples: Metrics and traces
+# Go examples: Logging, metrics and traces
 
 Do and Don't pairs for the rules in [SKILL.md](../../SKILL.md); the [index](../examples.md) lists every topic. Identifiers are illustrative.
+
+## Logging
+
+Do:
+
+```go
+logger.Info("batch committed",
+	"blocks", n,
+	"took", time.Since(start).Round(time.Millisecond),
+	"size", humanize.IBytes(uint64(size)),
+	"cache_hit_pct", fmt.Sprintf("%.1f", hitRatio*100),
+)
+// level=INFO msg="batch committed" component=writer blocks=50 took=1.42s size="12 MiB" cache_hit_pct=97.3
+```
+
+`humanize` is `github.com/dustin/go-humanize`; any byte formatter will do.
+
+Don't: unstructured text, raw nanoseconds and E notation.
+
+```go
+log.Printf("committed %d blocks in %v ns, %v bytes, hit %v",
+	n, time.Since(start).Nanoseconds(), float64(size), hitRatio)
+// committed 50 blocks in 1423117000 ns, 1.2582912e+07 bytes, hit 0.9731
+```
 
 ## Metrics
 

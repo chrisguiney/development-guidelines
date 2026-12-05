@@ -73,6 +73,54 @@ type BatchManager interface {
 }
 ```
 
+## One-method interfaces
+
+Do: one behaviour per interface, after the `io` package; a wider contract is composed, and one type implements several small interfaces.
+
+```go
+// Committer makes a batch durable.
+type Committer interface {
+	Commit(ctx context.Context, b Batch) error
+}
+
+// Syncer forces written data to stable storage.
+type Syncer interface {
+	Sync(ctx context.Context) error
+}
+
+// CommitSyncer is a Committer that can also be synced, composed as
+// io.ReadWriter is composed from io.Reader and io.Writer.
+type CommitSyncer interface {
+	Committer
+	Syncer
+}
+
+// Store implements Committer and Syncer; each consumer asks only for the one
+// it calls.
+type Store struct {
+	// db is the write connection.
+	db *sql.DB
+}
+
+func (s *Store) Commit(ctx context.Context, b Batch) error { ... }
+
+func (s *Store) Sync(ctx context.Context) error { ... }
+```
+
+Don't: grow one interface method by method until every consumer depends on all of it and every fake must implement all of it.
+
+```go
+type Store interface {
+	Commit(ctx context.Context, b Batch) error
+	Sync(ctx context.Context) error
+	Get(ctx context.Context, k Key) (Value, error)
+	Scan(ctx context.Context, from Key) Iterator
+	Stats() Stats
+	Compact(ctx context.Context) error
+	Close(ctx context.Context) error
+}
+```
+
 ## Pure computation
 
 Do:
