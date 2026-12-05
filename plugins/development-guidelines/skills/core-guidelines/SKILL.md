@@ -47,7 +47,7 @@ A change either refactors or changes behaviour, never both. Mixed together, a re
 
 ## Layout
 
-- Separate the steps of a function with blank lines: around every block statement (loops, conditionals, switches, deferred calls) except an error check that stays under its call, after a lock's acquire-and-release prologue, before declarations that start a new step, before the final return of a body longer than two statements, and after any statement that spans several lines. A call into another component (a child, a port) and a self-check each stand apart, a check of a value stays under the line that produced it, and the body reads as groups, one per step. Code with no vertical space reads as one undivided task.
+- Separate the steps of a function with blank lines: around every block statement (loops, conditionals, switches, deferred calls) except an error check that stays under its call and a deferred release that stays under the acquisition it releases, after a lock's acquire-and-release prologue, before declarations that start a new step, before the final return of a body longer than two statements, and after any statement that spans several lines. A call into another component (a child, a port) and a self-check each stand apart, a check of a value stays under the line that produced it, and the body reads as groups, one per step. Code with no vertical space reads as one undivided task.
 - Build a value once all its parts are known, in one expression. Don't create it half-empty and fill it in with assignments afterwards.
 - Document every field of a type: what it holds and how it is used, directly above the declaration. A lock keeps its `protects a, b, c` comment instead (see Concurrency).
 - Package or module documentation lives in one place, the file the language reserves for it.
@@ -60,7 +60,7 @@ A change either refactors or changes behaviour, never both. Mixed together, a re
 - Short, human-readable words; aim for 20 characters or fewer. The module and the parameter types carry the rest.
 - No Java-style compounds: no `Manager`, `Helper`, `Impl`, `Util`, and no name that repeats its module.
 - No umbrella names that collect whatever did not fit elsewhere (`Book`, `Hub`, `Core`, `Manager`). Name the one job.
-- No `-erer` names. A name must not suggest another concept: `st` for a step reads as state.
+- No `-erer` names. A name must not suggest another concept: `st` names a State value and nothing else, so `st` for a step reads as state.
 - Module and package names are one plain word; no `utils`, `common` or two words run together.
 - Name a function for the one thing it does.
 - A function that does work (mutates, translates, records, performs) is named with a verb: `applyTurnEffects`, `recordRequest`, `forwardSettles`. A noun or past participle (`turnEffects`, `admitted`, `settles`) reads as an accessor, and nouns are kept for accessors that return state (`View`, `Generations`).

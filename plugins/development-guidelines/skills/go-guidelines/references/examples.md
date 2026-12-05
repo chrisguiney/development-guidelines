@@ -135,6 +135,7 @@ func newVerifier(trusted bool) verifier {
 	if trusted {
 		return skipVerifier{}
 	}
+
 	return fullVerifier{}
 }
 ```
@@ -351,24 +352,25 @@ Don't: the error check runs straight into the next step.
 func (m *Machine) Finish() ([]Effect, error) {
 	fx, err := m.publish.Finish()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("finish: %w", err)
 	}
-	out := settles(fx, nil)
+	out := forwardSettles(fx, nil)
 	m.verify()
 	return out, nil
 }
 ```
 
-Do: a blank line after the check's closing brace.
+Do: a blank line after the check's closing brace, and the self-check on its own.
 
 ```go
 func (m *Machine) Finish() ([]Effect, error) {
 	fx, err := m.publish.Finish()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("finish: %w", err)
 	}
 
-	out := settles(fx, nil)
+	out := forwardSettles(fx, nil)
+
 	m.verify()
 
 	return out, nil
@@ -461,8 +463,7 @@ Do: an `if` on a value from the line above stays attached.
 ```go
 id, admitted := enqueued(fx)
 if !admitted {
-	ch := s.park(waiter{writer: id})
-	tracing.InRegion(ctx, shellWriterWaitRegion, func() { err = <-ch })
+	err = s.await(ctx, waiter{writer: id})
 }
 ```
 
@@ -576,7 +577,7 @@ type Worker struct {
 	// clk supplies the time for each tick; tests pass a fake clock.
 	clk Clock
 
-	// sink receives each flushed batch; Run returns its error.
+	// sink receives each flushed batch; a failed write keeps the batch for the next tick.
 	sink Sink
 
 	// every is the time between flushes. NewWorker defaults it to one second.
@@ -770,10 +771,21 @@ func (s *Store) Load(ctx context.Context, id string) (Key, error) {
 	return k, nil
 }
 
+// Secret is key material. Every way of printing it prints "[redacted]".
 type Secret []byte
 
-func (Secret) String() string        { return "[redacted]" }
-func (Secret) LogValue() slog.Value { return slog.StringValue("[redacted]") }
+const redacted = "[redacted]"
+
+func (Secret) String() string { return redacted }
+
+func (Secret) GoString() string { return redacted }
+
+// Format covers %v, %x, %q and the rest; Formatter has no error result.
+func (Secret) Format(f fmt.State, _ rune) { _, _ = io.WriteString(f, redacted) }
+
+func (Secret) MarshalJSON() ([]byte, error) { return json.Marshal(redacted) }
+
+func (Secret) LogValue() slog.Value { return slog.StringValue(redacted) }
 ```
 
 Don't: I/O without an error return, an unwrapped error, and a secret in both the error and the log.
@@ -862,21 +874,34 @@ func parseLimit(s string) (Limit, error) {
 	if err != nil || n < 1 || n > 1000 {
 		return 0, fmt.Errorf("limit must be 1 to 1000, got %q", s)
 	}
+
 	return Limit(n), nil
 }
 
-var sortCols = map[string]string{"slot": "slot", "time": "created_at"}
+// txsBySort holds one complete, static query per allowed sort order, so no
+// query text is built at run time.
+var txsBySort = map[string]string{
+	"slot": "SELECT id, slot FROM txs WHERE addr = ? ORDER BY slot, id LIMIT ?",
+	"time": "SELECT id, slot FROM txs WHERE addr = ? ORDER BY created_at, id LIMIT ?",
+}
 
 func (s *Store) Txs(ctx context.Context, addr string, sort string, lim Limit) ([]Tx, error) {
-	col, ok := sortCols[sort]
+	q, ok := txsBySort[sort]
 	if !ok {
 		return nil, fmt.Errorf("unknown sort %q", sort)
 	}
 
-	q := "SELECT id, slot FROM txs WHERE addr = ? ORDER BY " + col + " LIMIT ?"
 	rows, err := s.db.QueryContext(ctx, q, addr, int(lim))
-	// ...
+	if err != nil {
+		return nil, fmt.Errorf("txs for %s: %w", addr, err)
+	}
+	defer rows.Close()
+
+	return scanTxs(rows)
 }
+```
+
+The full SQL rules and examples are in [`sql-guidelines`](../../sql-guidelines/SKILL.md).
 ```
 
 Don't: user input pasted into SQL and a shell, with no bound on the body.
@@ -913,6 +938,7 @@ func (s *Store) Get(key string) (Entry, bool) {
 	if ok {
 		s.hits++
 	}
+
 	return e, ok
 }
 ```
@@ -941,7 +967,9 @@ type line struct {
 }
 
 type Pool struct {
-	mu    sync.Mutex // protects lines
+	mu sync.Mutex // protects lines
+
+	// lines holds each open connection's send order, keyed by connection.
 	lines map[ConnID]*line
 }
 
@@ -1183,8 +1211,8 @@ func (s *Server) Close(ctx context.Context) error {
 Do: a component with no goroutine has handles and no lifecycle methods; a loop its caller drives is a blocking pull.
 
 ```go
-// Get waits for a connection; the caller returns it with Release.
-func (p *Pool) Get(ctx context.Context) (*Conn, error)
+// StartConn waits for a connection; the caller returns it with Conn.End.
+func (p *Pool) StartConn(ctx context.Context) (Conn, error)
 
 // Next blocks until a job is ready or ctx ends.
 func (q *Queue) Next(ctx context.Context) (Job, error)
@@ -1248,10 +1276,16 @@ type Effect interface{ effect() }
 
 // Grant hands the permit to a waiter. Acknowledged: the machine emits
 // the next Grant only after the waiter's Granted input.
-type Grant struct{ Waiter ID }
+type Grant struct {
+	// Waiter is the waiter granted the permit.
+	Waiter ID
+}
 
 // Expire tells a waiter its deadline passed. Idempotent.
-type Expire struct{ Waiter ID }
+type Expire struct {
+	// Waiter is the waiter whose deadline passed.
+	Waiter ID
+}
 
 // Changed tells readers the view moved. Notify-only: readers call View.
 type Changed struct{}
@@ -1262,7 +1296,7 @@ func (Changed) effect() {}
 ```
 
 ```go
-func (g *Gate) perform(effects []Effect) {
+func (g *Gate) eval(effects []Effect) {
 	for _, e := range effects {
 		switch e := e.(type) {
 		case Grant:
@@ -1360,7 +1394,9 @@ Do: one translator per child, called by every input that steps it; a dropped eff
 // Begin opens a transition for a new writer.
 func (m *Machine) Begin() (uint64, []Effect) {
 	id := m.enqueue(writer{})
+
 	out := m.applyPinEffects(m.pins.WriterRequest(id, pins.Instant), nil)
+
 	m.verify()
 
 	return id, out
@@ -1371,8 +1407,11 @@ func (m *Machine) Begin() (uint64, []Effect) {
 // to observe until Finish.
 func (m *Machine) openTransition(id uint64) {
 	delete(m.writers, id)
+
 	fx := m.publish.Begin()
-	check.Post(onlySettles(fx), "opening a transition only settles")
+	check.Slow(func() {
+		check.Post(onlySettles(fx), "opening a transition only settles")
+	})
 }
 ```
 
@@ -1424,12 +1463,12 @@ func (s *Shell) leave(t turns.Ticket) error {
 
 // do locks, applies cmd, unlocks and performs the effects.
 func (s *Shell) do(cmd commands.Input) error {
-	st, err := s.apply(cmd)
+	out, err := s.apply(cmd)
 	if err != nil {
 		return fmt.Errorf("%T: %w", cmd, err)
 	}
 
-	s.eval(st)
+	s.eval(out)
 
 	return nil
 }
@@ -1551,11 +1590,14 @@ func (g *Gate) Close(ctx context.Context) error
 func TestGateCloseWaitsForPermit(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		g := gate.New()
+
 		p, err := g.StartWrite(t.Context())
 		require.NoError(t, err)
 
 		done := make(chan error)
+
 		go func() { done <- g.Close(t.Context()) }()
+
 		synctest.Wait()
 		require.Equal(t, 1, g.Outstanding())
 
@@ -1564,6 +1606,7 @@ func TestGateCloseWaitsForPermit(t *testing.T) {
 		require.Zero(t, g.Outstanding())
 
 		p.End() // no-op after Close
+
 		_, err = g.StartWrite(t.Context())
 		require.ErrorIs(t, err, gate.ErrClosed)
 	})
@@ -1614,9 +1657,10 @@ func TestBatcherFlushesOnTimer(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		clk := clock.NewFake(start)
 		sink := &recordSink{}
-		b := batch.New(clk, sink, time.Second)
+		b := batch.New(clk, sink, time.Second, slog.New(slog.DiscardHandler))
 
 		require.NoError(t, b.Add(item))
+
 		clk.Advance(time.Second)
 		synctest.Wait()
 		require.Len(t, sink.batches, 1)
@@ -1695,8 +1739,14 @@ Do:
 ```go
 func (s *Store) Put(e Entry) {
 	check.Pre(e.Key != "", "Store.Put: entry has a key")
-	// ...
-	check.Post(len(s.entries) > 0, "Store.Put: store not empty")
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.evictFor(e.Key)
+	s.entries[e.Key] = e
+
+	check.Post(len(s.entries) <= s.capacity, "Store.Put: eviction keeps the store within capacity")
 }
 ```
 
@@ -1796,6 +1846,7 @@ Do: where the lock pattern does not split cleanly (several locks, a lock held ac
 // requeue moves r to the back of the pending list.
 func (q *Queue) requeue(r Request) {
 	check.Held(&q.mu) // acquired in Deliver or Timeout
+
 	q.pending = append(q.pending, r)
 }
 ```
@@ -1848,28 +1899,64 @@ func (l *Loop) applyChunk(ctx context.Context, c chunk) error {
 	ctx, task := trace.NewTask(ctx, tracing.TaskApplyChunk)
 	defer task.End()
 
-	trace.WithRegion(ctx, tracing.RegionValidate, func() { c.validate() })
+	trace.WithRegion(ctx, tracing.RegionSort, func() { c.sort() })
 
-	r := trace.StartRegion(ctx, tracing.RegionWriterWait)
-	w := l.writer.Acquire(ctx)
-	r.End()
-	defer w.Release()
+	var (
+		p   writer.Permit
+		err error
+	)
+
+	trace.WithRegion(ctx, tracing.RegionWriterWait, func() {
+		p, err = l.writer.StartWrite(ctx)
+	})
+	if err != nil {
+		return fmt.Errorf("apply chunk %d: wait for writer: %w", c.id, err)
+	}
+	defer p.End()
+
 	trace.Log(ctx, tracing.LogJob, "apply_chunk")
-	return w.Commit(ctx, c.delta())
+
+	if err := l.writer.Commit(ctx, p, c.delta()); err != nil {
+		return fmt.Errorf("apply chunk %d: %w", c.id, err)
+	}
+
+	return nil
 }
 ```
 
-Do: work that crosses goroutines stays in one task. The task's context goes with the work; each goroutine opens its own regions under it.
+Do: work that crosses goroutines stays in one task. The task's context goes with the work; each goroutine opens its own regions under it, and the group that started them joins them before the function returns.
 
 ```go
-func (l *Loop) prefetch(ctx context.Context, keys []Key) <-chan Utxos {
-	out := make(chan Utxos, 1)
-	go func() {
-		defer close(out)
+// readAhead reads the chunk's inputs while it validates the chunk.
+func (l *Loop) readAhead(ctx context.Context, c chunk) (Utxos, error) {
+	var utxos Utxos
+
+	g, ctx := errgroup.WithContext(ctx)
+
+	g.Go(func() error {
 		defer trace.StartRegion(ctx, tracing.RegionPrefetch).End()
-		out <- l.store.Read(ctx, keys)
-	}()
-	return out
+
+		u, err := l.store.Read(ctx, c.keys())
+		if err != nil {
+			return fmt.Errorf("read inputs: %w", err)
+		}
+
+		utxos = u
+
+		return nil
+	})
+
+	g.Go(func() error {
+		defer trace.StartRegion(ctx, tracing.RegionValidate).End()
+
+		return c.validate()
+	})
+
+	if err := g.Wait(); err != nil {
+		return Utxos{}, fmt.Errorf("read ahead chunk %d: %w", c.id, err)
+	}
+
+	return utxos, nil
 }
 ```
 
@@ -1896,10 +1983,14 @@ go func() {
 Don't: drop the task's context when handing off work. `context.Background()` detaches the goroutine's regions from the operation, so the trace no longer shows what it was part of.
 
 ```go
-go func() {
+g.Go(func() error {
 	defer trace.StartRegion(context.Background(), tracing.RegionPrefetch).End()
-	out <- l.store.Read(ctx, keys)
-}()
+
+	u, err := l.store.Read(ctx, c.keys())
+	utxos = u
+
+	return err
+})
 ```
 
 Don't: a task per item in a hot loop, or a region around a leaf lock. Each adds an event per call: noise in the trace and cost on the hot path.
@@ -1980,7 +2071,7 @@ func TestWorkerFlushesOnTick(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		clk := clock.NewFake(start)
 		sink := &recordSink{}
-		w := NewWorker(clk, sink, time.Second)
+		w := NewWorker(clk, sink, time.Second, slog.New(slog.DiscardHandler))
 
 		clk.Advance(time.Second)
 		synctest.Wait()
@@ -2055,6 +2146,7 @@ func TestMachineKeepsFIFO(t *testing.T) {
 				if ref.holders() == 0 {
 					t.Skip("nothing to release")
 				}
+
 				id := rapid.SampledFrom(ref.holding()).Draw(t, "id")
 				require.Equal(t, ref.release(id), m.Release(id))
 			},
@@ -2076,8 +2168,10 @@ func FuzzMachineOps(f *testing.F) {
 
 	f.Fuzz(func(t *testing.T, ops []byte) {
 		m := New(1)
+
 		for _, op := range decode(ops) {
 			op.apply(m)
+
 			requireInvariants(t, m)
 		}
 	})
@@ -2116,12 +2210,14 @@ Do:
 ```go
 ln, err := net.Listen("tcp", "127.0.0.1:0")
 require.NoError(t, err)
-t.Cleanup(func() { ln.Close() })
 
-srv := NewServer(ln) // takes the listener, not a port
-go srv.Serve(t.Context())
+// NewServer takes the listener, not a port, and starts serving on it. Close
+// stops it, closes the listener and joins every goroutine it started.
+srv := NewServer(ln)
+t.Cleanup(func() { require.NoError(t, srv.Close(context.Background())) })
 
 conn, err := net.Dial("tcp", ln.Addr().String())
+require.NoError(t, err)
 ```
 
 Don't: a fixed port collides with parallel tests and anything else on the machine.

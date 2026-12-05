@@ -31,11 +31,13 @@ Go applications of `core-guidelines`, plus Go-only rules. Every rule has a Do an
     - before and after a `for` loop;
     - after the lock prologue: the `mu.Lock()` and `defer mu.Unlock()` pair is followed by a blank line when the body goes on;
     - after the closing brace of every `if`, `for`, `switch` or `select`, unless the next line is a closing brace, an `else`, or a `case`/`default` label;
-    - before every block statement (`if`, `for`, `switch`, `select`, `go`, `defer`) that is not the first line of its block. The exception is an `if` that tests a value assigned on the line directly above it (an error check, an `ok` from a lookup or assertion, a flag a call returned): it stays attached to that line;
+    - before every block statement (`if`, `for`, `switch`, `select`, `go`, `defer`) that is not the first line of its block. The exceptions:
+        - an `if` that tests a value assigned on the line directly above it (an error check, an `ok` from a lookup or assertion, a flag a call returned) stays attached to that line;
+        - a `defer` that releases what the line directly above acquired stays attached (`mu.Lock()` then `defer mu.Unlock()`; `ctx, task := trace.NewTask(...)` then `defer task.End()`), and so does one that follows the acquiring call's error check; successive defers stay together;
     - before the final `return` of a body with more than two statements;
     - after a statement that spans more than one line (a call or assignment with a multi-line literal or argument list), unless the next line is a closing brace;
-    - around a call into another component (a method called on a field of the receiver, such as a child machine or a port): a blank line before it and after it, with the checks of its result (`if err != nil`, `check.Post` on what it returned) kept directly under it;
-    - around a self-check (`m.verify()`, a `check.Slow(...)` block, an assertion over the whole value): a blank line before and after;
+    - around a call into another component (a method called on a field of the receiver, such as a child machine or a port): a blank line before it and after it, with the checks of its result (`if err != nil`, a `check.Post` on what it returned, or a `check.Slow` block over what it returned) kept directly under it;
+    - around a self-check (`m.verify()`, a `check.Slow(...)` block over the receiver's state, an assertion over the whole value): a blank line before and after;
     - between the steps of a function body: reading and removing state, calling a child, translating its effects, verifying, returning. Each step is one group; groups are separated by one blank line ([examples](references/examples.md#blank-lines));
     - before a `var` declaration, unless it is the first line of its block (a function, `if`, `for`, `switch` case or `select` case body);
     - between successive related `if` statements. A call stays directly above the `if err != nil` that checks it; the blank line goes between one call-and-check and the next;
