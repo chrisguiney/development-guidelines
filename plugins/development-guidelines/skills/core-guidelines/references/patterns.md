@@ -143,7 +143,7 @@ Each background loop has one owner that starts it, stops it and joins it. Other 
 
 ## 14. Lock hierarchy
 
-Every lock has a rank, and every code path acquires in ascending rank. The rank list is data: a table test checks every program against it, and a debug check runs at each acquire. Leaf locks call nothing outside their type. Only the owning type takes its lock.
+Every lock has a rank, and every code path acquires in ascending rank. The rank list is data: a table test checks every program against it, and a debug check runs at each acquire. A leaf lock wraps no call that can block, take a lock, or reach a port. It may call lock-free values its owner holds exclusively (machines, wait sets, state structs). Only the owning type takes its lock.
 
 ## 15. Reference model (model-based testing)
 

@@ -9,7 +9,7 @@ Detail for the "Concurrency" rules in [SKILL.md](../SKILL.md). Language skills c
 
 ## Waits and wakes
 
-- A wake is a broadcast over one shared change signal. Swap the signal in its own short hold after the input's hold ends, and fire it after that unlock. A waiter rechecks its condition and takes the current signal in one hold, so it cannot miss a change that lands between the two.
+- A wake is a broadcast over one shared change signal ([broadcast wake](patterns.md#9-broadcast-wake-a-change-signal)), or a per-waiter wake through a wait set ([wait set](patterns.md#10-wait-set-a-wake-per-waiter)) when the grant names its waiter. For a broadcast, swap the signal in its own short hold after the input's hold ends, and fire it after that unlock. A waiter rechecks its condition and takes the current signal in one hold, so it cannot miss a change that lands between the two.
 - A wake admits every consecutive queued request it frees, not only the head.
 - A release never waits.
 

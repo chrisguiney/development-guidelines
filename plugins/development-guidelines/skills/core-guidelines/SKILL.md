@@ -135,10 +135,10 @@ Reach for a recognised pattern when the problem is the one it solves, and name i
 - **Locking is encapsulated.** A lock is never part of a public interface: callers never lock, and nothing exported asks them to.
 - Each lock is a private field of the type whose fields it protects, declared next to them with `// protects a, b, c` (enforce).
 - **Only the owning type takes its lock** (enforce). A method of one type never locks another type's mutex, even in the same package. If it needs an operation done under that lock, the owner provides a private method that takes the lock and does it. Two types never share one lock.
-- Write down the lock order, outermost first, and pin it as data: one rank list, a table test that every program acquires in ascending rank, a debug check at each acquire. Leaf locks never wrap a call out of their type.
+- Write down the lock order, outermost first, and pin it as data: one rank list, a table test that every program acquires in ascending rank, a debug check at each acquire. A leaf lock wraps no call that can block, take a lock, or reach a port. It may call lock-free values its owner holds exclusively (machines, wait sets, state structs).
 - Never hold a lock across an event publish, a blocking send, a network call or a wait for a shared resource.
 - No atomics where the lock already taken would do.
-- Wakes are a broadcast over one shared change signal. A wake admits every consecutive queued request it frees. Grants are FIFO. A release never waits.
+- Wakes are a broadcast over one shared change signal ([broadcast wake](references/patterns.md#9-broadcast-wake-a-change-signal)), or a per-waiter wake through a wait set ([wait set](references/patterns.md#10-wait-set-a-wake-per-waiter)). A wake admits every consecutive queued request it frees. Grants are FIFO. A release never waits.
 - Request two exclusions in sequence, in a documented order; never both at once.
 - On a serialized resource (a single database writer, one connection, one event lane) keep work short, never block it on another lock, and measure changes to that path before they merge.
 
