@@ -1136,7 +1136,7 @@ func (s *Server) Close() error {
 
 ## Effects
 
-Do: a sealed effect union, each effect documenting its class, handled in one exhaustive switch.
+Do: a sealed effect union, each effect documenting its delivery contract, handled in one exhaustive switch.
 
 ```go
 // Effect is an action the shell performs after a step.
@@ -1199,6 +1199,55 @@ func (m *Machine) Release(id ID, notify func(ID)) {
 	next := m.pop()
 	notify(next) // the caller's code runs inside the shell's critical section
 }
+```
+
+### One behaviour per effect
+
+Don't make the effect evaluator branch between behaviours; use different effects to accomplish different behaviours.
+
+Don't: a field picks the behaviour, and with it the delivery contract.
+
+```go
+// Woken wakes writer ID. If Admit is set the shell must answer with
+// PublishDone before the next writer is admitted; otherwise it only wakes.
+type Woken struct {
+	// ID is the writer.
+	ID uint64
+
+	// Admit selects admission instead of a plain wake.
+	Admit bool
+}
+
+case state.Woken:
+	if e.Admit {
+		s.admit(e.ID) // acknowledged
+	} else {
+		s.wake(e.ID) // notify-only
+	}
+```
+
+Do: one effect per behaviour, each with its own contract.
+
+```go
+// BeginWoken wakes the parked writer ID. Notify-only: a repeat changes
+// nothing; the writer reads the view.
+type BeginWoken struct {
+	// ID is the writer.
+	ID uint64
+}
+
+// PublishAdmitted admits writer ID to publish. Acknowledged: the shell
+// answers with PublishDone before the machine admits another writer.
+type PublishAdmitted struct {
+	// ID is the writer.
+	ID uint64
+}
+
+case state.BeginWoken:
+	s.wake(e.ID)
+
+case state.PublishAdmitted:
+	s.admit(e.ID)
 ```
 
 ### Child effects

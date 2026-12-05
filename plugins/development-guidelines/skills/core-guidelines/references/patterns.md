@@ -31,13 +31,14 @@ The shell steps its machine with command values, not closures.
 A machine returns what should happen as data; the shell does it.
 
 - `apply` only steps the machine. One evaluation switch handles every effect, exhaustively, so a new effect cannot go unhandled. A group of related effects may be handled by small helper methods, but there is only one switch over the effect type.
-- Each effect has exactly one class across steps:
+- Each effect has exactly one delivery contract across steps, stating what the receiver may assume when it arrives twice, late or out of order:
     - **idempotent**: performing it twice, or out of order, changes nothing;
     - **versioned**: it carries a version and the receiver drops a stale one;
     - **acknowledged**: one is outstanding at a time, and the machine emits the next only after the result comes back as an input;
     - **notify-only**: it carries no data, and the receiver reads the view.
 
   An effect that fits none becomes state.
+- The evaluator does not branch on an effect's fields to choose a behaviour: different behaviours are different effects. An effect whose delivery contract would depend on one of its fields is two effects, each with its own contract ([Go example](../../go-guidelines/references/examples.md#one-behaviour-per-effect)).
 - The machine carries the step; the payload stays in the shell, keyed by the step, until a component owns it.
 - Order that came from registration or from control flow becomes recorded order, checked by a grammar rather than a fixed list. Before replacing registrations with recorded steps, check whether anything registers while the list is being drained.
 - No callbacks run inside the shell. Methods take values, not closures over the caller's state; inputs are commands.
@@ -45,7 +46,7 @@ A machine returns what should happen as data; the shell does it.
 ### Tests
 
 - Per machine: a table test of each input from each relevant state, a property-based state-machine test against a small reference model, and a fuzz target that decodes bytes into input sequences.
-- Coordinator: a property test with an adversarial effect scheduler that performs pending effects in any order their classes allow and feeds results back as inputs; replay of model traces where a model exists.
+- Coordinator: a property test with an adversarial effect scheduler that performs pending effects in any order their delivery contracts allow and feeds results back as inputs; replay of model traces where a model exists.
 - Commands: a fuzz target and a property test that apply generated command sequences to the machine, checking invariants after each, a refused command leaving the view unchanged, and permutations of concurrently issuable commands; a mutated `apply` is caught.
 - Shell: through its public API: effects applied, the lock never held while performing, close joins everything.
 
