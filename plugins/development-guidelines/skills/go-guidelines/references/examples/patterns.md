@@ -264,6 +264,43 @@ Don't: effects with an error. The caller must evaluate work the error claims did
 	}
 ```
 
+Do: check every rejection before the first change, and assert in debug builds that a rejected input left the state as it was.
+
+```go
+// Step applies in to m, or rejects it with no change.
+func (m *Machine) Step(in Input, now time.Time) ([]Effect, error) {
+	var before View
+
+	// Only debug builds keep the prior view, so that release builds pay
+	// nothing for the check below.
+	check.Slow(func() { before = m.View() })
+
+	out, err := in.apply(m, now)
+
+	// If the input was rejected, then the view is unchanged, so that a
+	// refusal can never leave the machine half-way through a step.
+	check.Slow(func() {
+		check.Post(err == nil || before.Equal(m.View()),
+			"a rejected input changes no state")
+	})
+
+	return out, err
+}
+```
+
+Don't: change state, then reject. The machine is left in a state no complete step reaches.
+
+```go
+func (m *Machine) Begin(sel Selection, now time.Time) ([]Effect, error) {
+	m.resume() // the continuation is spent...
+
+	if m.closed {
+		return nil, ErrClosed // ...and the refusal says nothing happened
+	}
+	...
+}
+```
+
 ## Answers
 
 Do: the machine emits the caller's answer as its own effect; eval records it in the run's result as it performs it.
