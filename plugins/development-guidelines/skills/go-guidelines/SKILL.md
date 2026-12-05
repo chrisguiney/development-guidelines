@@ -33,6 +33,7 @@ Go applications of `core-guidelines`, plus Go-only rules. Every rule has a Do an
     - after the closing brace of every `if`, `for`, `switch` or `select`, unless the next line is a closing brace, an `else`, or a `case`/`default` label;
     - before every block statement (`if`, `for`, `switch`, `select`, `go`, `defer`) that is not the first line of its block. The exception is an error check, which stays directly under the call whose error it checks;
     - before the final `return` of a body with more than two statements;
+    - after a statement that spans more than one line (a call or assignment with a multi-line literal or argument list), unless the next line is a closing brace;
     - before a `var` declaration, unless it is the first line of its block (a function, `if`, `for`, `switch` case or `select` case body);
     - between successive related `if` statements. A call stays directly above the `if err != nil` that checks it; the blank line goes between one call-and-check and the next;
     - before every `//` comment inside a function body or struct, unless it is the block's first line ([examples](references/examples.md#comment-spacing)).

@@ -401,6 +401,17 @@ func (s *Shell) swap(ch *chan struct{}) chan struct{} {
 }
 ```
 
+Do: a statement that spans several lines stands apart from the next.
+
+```go
+s.eval(steps{
+	effects: fx,
+	now:     now,
+})
+
+id, admitted := enqueued(fx)
+```
+
 Don't: the prologue, the condition and the return run together.
 
 ```go
