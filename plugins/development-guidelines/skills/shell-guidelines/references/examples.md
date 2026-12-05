@@ -87,7 +87,10 @@ Do: quote a glob meant for another program, and guard one you mean to expand.
 
 ```sh
 find . -name '*.md'
-for f in ./*.log(N); do rm "$f"; done   # zsh: (N) allows no match
+```
+
+```zsh
+for f in ./*.log(N); do rm "$f"; done   # zsh only: (N) allows no match
 ```
 
 Don't: an unquoted glob that may match nothing. In zsh the command fails with `no matches found`.
@@ -317,16 +320,21 @@ for f in $(ls *.go); do gofmt -l $f; done
 Do: assign, then check, where `set -e` would not stop.
 
 ```sh
-out=$(git rev-parse HEAD)
-local rev
-rev=$(git rev-parse HEAD)
+head_rev() {
+  local rev
+  rev=$(git rev-parse HEAD)
+  printf '%s\n' "$rev"
+}
 ```
 
 Don't: rely on `set -e` in a place it does not reach.
 
 ```sh
-local rev=$(git rev-parse HEAD)   # failure is ignored: the status is local's
-if ! check; then :; fi            # set -e never fires inside a condition
+head_rev() {
+  local rev=$(git rev-parse HEAD)   # failure is ignored: the status is local's
+  printf '%s\n' "$rev"
+}
+if ! check; then :; fi              # set -e never fires inside a condition
 ```
 
 ## macOS and GNU tools
