@@ -79,6 +79,8 @@ A change either refactors or changes behaviour, never both. Mixed together, a re
 
 Reduce depth with guard clauses and early return; turn a long loop body into a method on a small per-iteration type; choose a mode once at construction instead of branching on a flag at every step.
 
+A cap that blocks a change says the unit does too much: factor the behaviour out into its own structure. Bookkeeping is the usual candidate, such as the set of parked callers a shell wakes (a wait set with explicit park, wake and withdraw, used under the shell's lock), a retry schedule or a window of in-flight requests. Never fit under a cap by merging two operations into one call whose meaning depends on its caller or on order, by inlining a second entry point that bypasses the shared one, or by moving code into a free function that still reaches into the type.
+
 ## Structure
 
 - Low coupling, high cohesion: each component has one obvious responsibility and reaches others only through narrow interfaces declared by the consumer.
