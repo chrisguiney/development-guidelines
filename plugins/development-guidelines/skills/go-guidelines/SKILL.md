@@ -22,6 +22,11 @@ Go applications of `core-guidelines`, plus Go-only rules. Every rule has a Do an
 - A `switch` on a variant inside logic becomes a descriptor per variant (see Design patterns).
 - No function returns three or more results; return a struct ([examples](references/examples.md#results)).
 
+## Size ([examples](references/examples.md#size-caps))
+
+- The core size caps apply to every function, test functions included. A table test's case table does not count toward the length cap; keep it inside the test function, never in a package variable.
+- A cap that blocks a change is met by factoring the behaviour out into a type with one job, never by the dodges core lists (a `Deps` struct, a grab-bag result, embedding, closures or `step1`/`step2` helpers, bigger files, toggle methods, inlining).
+
 ## Layout ([examples](references/examples.md#layout))
 
 - Package documentation lives in `doc.go`, which holds the package doc comment and the `package` clause and nothing else. No other file in the package has a package comment ([examples](references/examples.md#package-documentation)).

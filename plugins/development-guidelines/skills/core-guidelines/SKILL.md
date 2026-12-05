@@ -78,9 +78,20 @@ A change either refactors or changes behaviour, never both. Mixed together, a re
 | File | 3,000 lines is big; split well before it | review |
 | Package or module | about 25 files; past that, split | review |
 
+A table test's case table, its data lines, does not count toward the function-length cap; the rest of the test function does.
+
 Reduce depth with guard clauses and early return; turn a long loop body into a method on a small per-iteration type; choose a mode once at construction instead of branching on a flag at every step.
 
-A cap that blocks a change says the unit does too much: factor the behaviour out into its own structure. Bookkeeping is the usual candidate, such as the set of parked callers a shell wakes (a wait set with explicit park, wake and withdraw, used under the shell's lock), a retry schedule or a window of in-flight requests. Never fit under a cap by merging two operations into one call whose meaning depends on its caller or on order, by inlining a second entry point that bypasses the shared one, or by moving code into a free function that still reaches into the type.
+A cap that blocks a change says the unit does too much: factor the behaviour out into its own structure. Bookkeeping is the usual candidate, such as the set of parked callers a shell wakes (a wait set with explicit park, wake and withdraw, used under the shell's lock), a retry schedule or a window of in-flight requests. Never fit under a cap by merging two operations into one call whose meaning depends on its caller or on order, by inlining a second entry point that bypasses the shared one, or by moving code into a free function that still reaches into the type. Each of these dodges meets the number and keeps the problem ([Go examples](../go-guidelines/references/examples.md#size-caps)):
+
+- a `Deps` or `Config` bundle to beat the dependency count: the component still has every dependency, and review no longer sees how many;
+- a grab-bag result struct or out-parameters to beat the result count: unrelated outputs mean several jobs;
+- embedding, or a sub-struct holding the same methods, to beat a method cap: the methods still serve one overloaded type;
+- closures, or positional `step1`/`step2` helpers sharing one mutable struct, to beat length or depth: it is still one function, split by position;
+- bigger files to beat the files-per-package cap: the package does as much as before;
+- a test's case table hoisted into a package variable: the table's data lines already do not count, and the variable is shared mutable state;
+- toggle methods (`SetDraining`) that make one call mean two things;
+- inlining a helper to beat a method count: the logic is duplicated and the job count is unchanged.
 
 ## Structure
 
