@@ -29,7 +29,7 @@ Go applications of `core-guidelines`, plus Go-only rules. Every rule has a Do an
 - Two or more successive `var` declarations become one `var ( ... )` block ([examples](references/examples.md#var-blocks)).
 - Blank lines separate the steps of a function, so a reader sees where one task ends and the next begins ([examples](references/examples.md#blank-lines)):
     - before and after a `for` loop;
-    - before a `var` declaration, unless it is the first line of the function;
+    - before a `var` declaration, unless it is the first line of its block (a function, `if`, `for`, `switch` case or `select` case body);
     - between successive related `if` statements. A call stays directly above the `if err != nil` that checks it; the blank line goes between one call-and-check and the next;
     - after the closing brace of an error check (`if err != nil { ... }`) when more statements follow, so the call-and-check ends as one step;
     - before every `//` comment inside a function body or struct, unless it is the block's first line ([examples](references/examples.md#comment-spacing)).
