@@ -986,23 +986,22 @@ log.Printf("committed %d blocks in %v ns, %v bytes, hit %v",
 
 ## Cancellation
 
-Do: return a cancellation without logging it; log the failures that are not one.
+Do: return a cancellation without logging it; log a failure of one job and go on; return a fatal failure to the group that runs the loop ([goroutine failure](#goroutine-failure)).
 
 ```go
-func (w *Worker) loop(ctx context.Context) {
+func (c *Consumer) loop(ctx context.Context) error {
 	for {
-		job, err := w.queue.Next(ctx)
+		job, err := c.queue.Next(ctx)
 		if errors.Is(err, context.Canceled) {
-			return // shutdown: expected, nothing to report
+			return nil // shutdown: expected, nothing to report
 		}
 
 		if err != nil {
-			w.log.Error("take job", "error", err)
-			return
+			return fmt.Errorf("take job: %w", err) // fatal: the group stops its siblings, Close returns it
 		}
 
-		if err := w.run(ctx, job); err != nil && !errors.Is(err, context.Canceled) {
-			w.log.Warn("run job", "job_id", job.ID, "error", err)
+		if err := c.run(ctx, job); err != nil && !errors.Is(err, context.Canceled) {
+			c.logger.Warn("run job", "job_id", job.ID, "error", err)
 		}
 	}
 }
@@ -1011,10 +1010,10 @@ func (w *Worker) loop(ctx context.Context) {
 Don't: an error line on every clean shutdown.
 
 ```go
-job, err := w.queue.Next(ctx)
+job, err := c.queue.Next(ctx)
 if err != nil {
-	w.log.Error("take job", "error", err) // "context canceled" at every stop
-	return
+	c.logger.Error("take job", "error", err) // "context canceled" at every stop
+	return err
 }
 ```
 
@@ -1083,6 +1082,148 @@ if !strings.HasPrefix(p, s.dir) {
 	return nil, errEscape
 }
 f, err := os.Open(p) // a symlink under s.dir can point anywhere
+```
+
+## Peer limits
+
+These limits are for peers and protocol inputs. A client-facing API follows its project's policy; where that forbids default limits, a limit is an option the client turns on.
+
+Do: a depth limit on nested input, checked as the walk descends.
+
+```go
+// maxDepth bounds nesting in a peer's message; real messages use fewer than 8.
+const maxDepth = 64
+
+func decodeValue(d *Decoder, depth int) (Value, error) {
+	if depth > maxDepth {
+		return Value{}, fmt.Errorf("decode: nested deeper than %d: %w", maxDepth, ErrTooDeep)
+	}
+
+	if !d.IsArray() {
+		return d.Scalar()
+	}
+
+	return decodeArray(d, depth+1)
+}
+```
+
+Don't: recursion with no depth limit. A peer sends a few kilobytes of opening brackets and the goroutine's stack overflows, which crashes the process.
+
+```go
+func decodeValue(d *Decoder) (Value, error) {
+	if d.IsArray() {
+		return decodeArray(d) // calls decodeValue for every element
+	}
+
+	return d.Scalar()
+}
+```
+
+Do: a deadline on every read from a peer, renewed per message, from the injected clock.
+
+```go
+func (p *Peer) readMessage() (Message, error) {
+	if err := p.conn.SetReadDeadline(p.clk.Now().Add(p.idle)); err != nil {
+		return Message{}, fmt.Errorf("peer %s: set deadline: %w", p.id, err)
+	}
+
+	return p.codec.Read(p.conn)
+}
+```
+
+Don't: a read with no deadline. A silent peer holds the goroutine and its buffers until the TCP keepalive gives up, hours later.
+
+```go
+msg, err := p.codec.Read(p.conn)
+```
+
+Do: a quota per peer with backpressure. A peer over its in-flight quota is not read from until it drops back under.
+
+```go
+// serve reads requests while the peer is under its quota of in-flight
+// requests; past it, the peer waits and TCP pushes back on its sender.
+func (p *Peer) serve(ctx context.Context) error {
+	for {
+		if err := p.inflight.Acquire(ctx, 1); err != nil {
+			return fmt.Errorf("peer %s: wait for quota: %w", p.id, err)
+		}
+
+		req, err := p.readMessage()
+		if err != nil {
+			p.inflight.Release(1)
+
+			return fmt.Errorf("peer %s: read: %w", p.id, err)
+		}
+
+		p.work.enqueue(p.id, req) // the worker releases the slot when done
+	}
+}
+```
+
+Don't: read as fast as the peer sends and queue without bound. One fast peer fills memory for everyone.
+
+```go
+for {
+	req, _ := p.readMessage()
+	p.pending = append(p.pending, req)
+}
+```
+
+Do: errors a peer can trigger are logged at a limited rate and always counted.
+
+```go
+func (p *Peer) reject(err error) {
+	p.metrics.rejected.WithLabelValues(reason(err)).Inc()
+
+	if p.logLimit.Allow() { // a rate.Limiter per peer: 1 line per second, burst 5
+		p.logger.Warn("rejected message", "peer", p.id, "error", err)
+	}
+}
+```
+
+Don't: a log line per bad message. A peer that sends garbage in a loop fills the disk and drowns every other line.
+
+```go
+p.logger.Warn("rejected message", "peer", p.id, "error", err)
+```
+
+Do: check arithmetic on untrusted lengths before slicing or allocating.
+
+```go
+func field(buf []byte, off, n uint64) ([]byte, error) {
+	end, carry := bits.Add64(off, n, 0)
+	if carry != 0 || end > uint64(len(buf)) {
+		return nil, fmt.Errorf("field %d+%d past %d bytes: %w", off, n, len(buf), ErrTruncated)
+	}
+
+	return buf[off:end], nil
+}
+```
+
+Don't: add first and compare after. `off + n` wraps around, the bound check passes, and the slice panics or reads the wrong bytes.
+
+```go
+if off+n > uint64(len(buf)) {
+	return nil, ErrTruncated
+}
+
+return buf[off : off+n], nil
+```
+
+Do: compare secrets in constant time.
+
+```go
+if subtle.ConstantTimeCompare(got, p.token) != 1 {
+	return ErrUnauthorized
+}
+```
+
+Don't: `bytes.Equal` or `==` on a secret. Both stop at the first differing byte, so response time leaks how much of a guess was right.
+
+```go
+if string(got) == string(p.token) {
+	return nil
+}
 ```
 
 ## Locks
@@ -1360,6 +1501,61 @@ type Feed struct {
 }
 
 var Events = make(chan Event, 64) // full: block? drop? nobody says
+```
+
+## Goroutine failure
+
+Do: goroutines that can fail fatally run in an `errgroup` (`golang.org/x/sync/errgroup`). The first error cancels the group's context, which stops the siblings, and `Close` returns it.
+
+```go
+// New starts the take and flush loops. A fatal error in either stops both;
+// Close returns it.
+func New(q Queue, sink Sink, logger *slog.Logger) *Consumer {
+	ctx, cancel := context.WithCancel(context.Background())
+	g, ctx := errgroup.WithContext(ctx)
+
+	c := &Consumer{
+		queue:  q,
+		sink:   sink,
+		logger: logger.With("component", "consumer"),
+		cancel: cancel,
+		group:  g,
+	}
+
+	g.Go(func() error { return c.loop(ctx) })
+	g.Go(func() error { return c.flushLoop(ctx) })
+
+	return c
+}
+
+// Close cancels both loops and waits for them. Cancelling is all the
+// escalation there is, so when ctx ends first Close logs and keeps waiting.
+// It returns the first fatal error, or nil after a clean stop.
+func (c *Consumer) Close(ctx context.Context) error {
+	c.cancel()
+
+	done := make(chan error, 1)
+
+	go func() { done <- c.group.Wait() }()
+
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+		c.logger.Warn("close waiting for consumer loops")
+		return <-done
+	}
+}
+```
+
+Don't: a goroutine that logs its fatal error and exits. The owner keeps running without it, and nothing tells the caller.
+
+```go
+go func() {
+	if err := c.loop(ctx); err != nil {
+		c.logger.Error("consumer loop", "error", err) // the loop is gone; Close returns nil
+	}
+}()
 ```
 
 ## Lifecycle
@@ -2505,6 +2701,92 @@ func New() *Queue {
 	q.requeue(seed) // requeue asserts check.Held(&q.mu): fires here
 	return q
 }
+```
+
+## Metrics
+
+Prometheus (`github.com/prometheus/client_golang`) is the library of choice.
+
+Do: base units in the name, bounded labels, the right type for the question, and registration once, by the component, on a registry it is given.
+
+```go
+// metrics are the writer's Prometheus metrics.
+type metrics struct {
+	// commits counts committed batches, by result ("ok", "conflict", "error").
+	commits *prometheus.CounterVec
+
+	// commitDuration is the time a commit holds the database writer.
+	commitDuration prometheus.Histogram
+
+	// queued is the number of batches waiting for the writer.
+	queued prometheus.Gauge
+}
+
+func newMetrics(reg prometheus.Registerer) *metrics {
+	f := promauto.With(reg)
+
+	return &metrics{
+		commits: f.NewCounterVec(prometheus.CounterOpts{
+			Name: "writer_commits_total",
+			Help: "Committed batches, by result.",
+		}, []string{"result"}),
+		commitDuration: f.NewHistogram(prometheus.HistogramOpts{
+			Name:    "writer_commit_duration_seconds",
+			Help:    "Time a commit holds the database writer.",
+			Buckets: prometheus.ExponentialBuckets(0.001, 2, 14), // 1 ms to 8 s
+		}),
+		queued: f.NewGauge(prometheus.GaugeOpts{
+			Name: "writer_queued_batches",
+			Help: "Batches waiting for the writer.",
+		}),
+	}
+}
+```
+
+Do: rename through a deprecation path: both names for at least a release, the old one marked, and removal only after dashboards and alerts have moved.
+
+```go
+// Deprecated alias, removed in v0.30 once the dashboards use the new name.
+legacy: f.NewCounter(prometheus.CounterOpts{
+	Name: "writer_batches_committed",
+	Help: "Deprecated: use writer_commits_total.",
+}),
+```
+
+```go
+func TestMetricNamesOnlyGrow(t *testing.T) {
+	reg := prometheus.NewRegistry()
+	newMetrics(reg)
+
+	got := registeredNames(t, reg)
+
+	for _, name := range readLines(t, "testdata/metric-names.txt") {
+		require.Contains(t, got, name, "metric removed without a deprecation entry")
+	}
+}
+```
+
+Don't: an unbounded label, a unit hidden in the help text, a gauge for a count of events, registration on the global default registry from a library, and a metric read back to make a decision.
+
+```go
+var commits = promauto.NewCounterVec(prometheus.CounterOpts{ // default registry, at import
+	Name: "writer_commits",                                   // no _total
+}, []string{"peer", "block_hash"})                         // a new series per peer and per block
+
+var commitTime = promauto.NewGauge(prometheus.GaugeOpts{
+	Name: "writer_commit_time", // milliseconds? seconds? a gauge keeps only the last one
+})
+
+if testutil.ToFloat64(queued) > 100 { // behaviour driven by a metric
+	w.shed()
+}
+```
+
+Don't: rename or remove a metric in one step. Every dashboard and alert on the old name goes blank, silently.
+
+```diff
+-	Name: "writer_batches_committed",
++	Name: "writer_commits_total",
 ```
 
 ## Traces

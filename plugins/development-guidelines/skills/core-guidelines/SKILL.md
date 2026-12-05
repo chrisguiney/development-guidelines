@@ -120,6 +120,15 @@ Everything from outside the process is hostile until validated: requests, peers,
 3. Bound every read: body size, item counts, nesting depth. Check a length field before allocating from it.
 4. SQL always uses query parameters, never string building. Identifiers that cannot be parameters come from a fixed allowlist. The rest of the database rules are in [`sql-guidelines`](../sql-guidelines/SKILL.md).
 5. No shell: run commands with an argument vector. Confine user-named paths to a root. Render HTML with an escaping template engine.
+6. **Peers and protocol inputs get resource limits.** A peer (another node, the other end of a wire protocol) can be slow, malicious or broken, and one peer must not exhaust what every peer shares:
+    - a depth limit when decoding or walking nested input, checked as the walk descends, so a deep message cannot exhaust the stack;
+    - a deadline on every read and write to a peer, renewed per message, so a silent peer cannot hold a task and its buffers;
+    - per-peer quotas (requests in flight, bytes buffered, messages per window) with backpressure: stop reading from a peer over quota rather than buffer without bound;
+    - errors a peer can trigger are logged at a limited rate and always counted, so one peer cannot flood the log;
+    - arithmetic on untrusted lengths and counts (`offset + length`, `count * size`) is checked for overflow before it allocates or slices;
+    - secrets (tokens, MACs, password hashes) are compared in constant time.
+
+   These limits apply by default to peer and protocol inputs. A client-facing API follows its project's policy; where that forbids default limits, each limit is an option the client opts into.
 
 ## Design patterns ([catalogue](references/patterns.md))
 
@@ -165,6 +174,7 @@ Reach for a recognised pattern when the problem is the one it solves, and name i
   No separate `Start` after the constructor.
 - The top-level close computes one deadline and passes it to every component's close. Close order: producers first, then the loops they feed, timers and drivers last. A loop blocked on I/O may return only through a timer.
 - A method returns an error only if it can observe closed, does I/O that can fail, or waits on a context that can end. Enqueues and releases return nothing.
+- **A task that can fail fatally belongs to a group whose owner observes the failure.** Background tasks generally cannot fail fatally: they handle a failed item (log it, count it, retry or drop it) and stop only on cancellation. A task that can fail fatally runs in a group whose first failure cancels its siblings and reaches the owner through its join (`Close`, `Wait`). A task never logs a fatal error and exits on its own, leaving the owner running without it.
 - Never start a background task from a callback another component runs; the callback enqueues on the owner, and the enqueue never blocks while the caller holds an exclusion the owner needs.
 
 #### Close
@@ -183,12 +193,25 @@ State each function's contract as pre- and post-condition checks that run in deb
 
 - A check relates several fields, state to an exclusion, or state to its history. It never restates the line above it.
 - Every safety invariant from a model that one component's state can express gets a runtime check.
-- A debug check holds in every legal state, shutdown interleavings included. Check it in the model before writing it; a check that fires on a legal path is a defect in the check.
+- A debug check holds in every legal state, shutdown interleavings included. For stateful code, check it in the model before writing it ([Model first](#model-first)); a check that fires on a legal path is a defect in the check.
 - Dropped handles are found by an idle check at test cleanup and a static rule that every `Start` has an `End` on every path, not by a runtime check.
+
+## Model first
+
+What gets modelled depends on whether the code has state over time.
+
+- **Stateful code is modelled first.** Code whose correctness depends on interleaving, ordering, lifecycle, locks, exclusion or a state machine can be modelled, and should be: reproduce the defect or the design in the model (`tla-guidelines`), then write the failing test the model points to, then the code.
+- **Pure code goes straight to a failing test.** A computation with no state over time (a fee formula, a decoder, a validation rule) gains nothing from a model of interleavings. Write a failing table test, plus a fuzz target where the input is untrusted, then the code.
+- Code with both splits along the line between pure computation and I/O (see Structure): the machine and its shell are modelled; the pure functions they call are table-tested.
 
 ## Observability
 
-- Never rename or remove a published metric; dashboards and alerts depend on the names (enforce: compare the registered set before and after).
+- Name a metric for what it measures, in base units, with the unit as a suffix: `_seconds`, `_bytes`, and `_total` on counters. Never milliseconds, and never a unit only in the help text.
+- Labels have bounded cardinality: values from a small set fixed in code (a result, a message type, a stage). Never a peer id, address, hash, key or user id as a label value: each new value is a new series, kept forever.
+- Choose the type by the question: a counter for events (rates come from the query), a gauge for a level that goes up and down, a histogram for a distribution such as latency or size, with buckets chosen for the range that matters.
+- Register each metric once, in the component that owns the state, on a registry passed to its constructor. A library never registers on the process-wide default registry.
+- Metrics observe; they never decide. No code reads a metric to choose what to do; it reads the state the metric reports.
+- **Never rename or remove a published metric without a deprecation path**: dashboards and alerts depend on the names. Publish the new name beside the old one, mark the old deprecated in its help text and the release notes, keep both for at least one release, and remove the old one only after its dashboards and alerts have moved (enforce: compare the registered set before and after; a missing name needs a deprecation entry).
 - Each component registers the metrics for the state it owns. Add metrics that answer a real operational question: wait and hold time on shared resources, step durations, staleness, background jobs started, finished and discarded.
 - Trace each logical operation and its stages, with names defined once as constants.
 
@@ -230,6 +253,9 @@ A unit test package stays under 60 seconds and 2 GiB under the race detector.
 - [ ] Input validated at the boundary, reads bounded, SQL meets `sql-guidelines`, no shell
 - [ ] No lock in a public API; each lock taken only by its own type; no circular pointers; locks documented and ranked; none held across blocking work; no atomics beside a lock
 - [ ] Every background task owned, cancellable and joined; one of the three lifecycle forms; one close call, one deadline; `Close` refuses, cancels and waits for every handle ([Close](#close)); every sleep interruptible
-- [ ] Checks relate state, hold in every legal state and have a mutation that they catch; no metric renamed or removed
+- [ ] Stateful changes modelled first; pure changes start from a failing test
+- [ ] Every task that can fail fatally is in a group its owner joins; peer inputs have depth, deadline, quota, log-rate, overflow and constant-time limits
+- [ ] Checks relate state, hold in every legal state and have a mutation that they catch
+- [ ] Metrics in base units with bounded labels, registered by their owner, never read for decisions; renames and removals go through a deprecation path
 - [ ] Unit tests through constructors, time injected, no sleeps, leak-checked, machines fuzzed, sockets on port 0
 - [ ] Serialized paths measured if touched

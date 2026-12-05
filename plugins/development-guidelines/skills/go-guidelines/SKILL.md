@@ -1,6 +1,6 @@
 ---
 name: go-guidelines
-description: Go coding rules for writing, refactoring or reviewing Go code - naming, layout (doc.go, file order, var blocks, blank lines, struct literals, field comments), interfaces, packages, results, pure vs I/O, error wrapping, slog, secrets, untrusted input, mutexes and lock scope, channels, lifecycle (New, one Close(ctx)), sealed effect unions, injected clocks, interruptible sleeps and synctest, debug assertions with a check package and build tag, metrics, runtime/trace, doc comments, table, rapid and fuzz tests, mutation proofs, port-0 listeners. Use before writing or reviewing any .go file, together with core-guidelines.
+description: Go coding rules for writing, refactoring or reviewing Go code - naming, size caps, layout (doc.go, file order, var blocks, blank lines, struct literals, field comments), interfaces, packages, results, pure vs I/O, error wrapping, slog, secrets, untrusted input and peer limits, mutexes and lock scope, channels, goroutine failure (errgroup), lifecycle (New, one Close(ctx)), sealed effect unions, injected clocks, interruptible sleeps and synctest, debug assertions with a check package and build tag, Prometheus metrics, runtime/trace, doc comments, table, rapid and fuzz tests, mutation proofs, port-0 listeners. Use before writing or reviewing any .go file, together with core-guidelines.
 ---
 
 # Go guidelines
@@ -75,6 +75,7 @@ Go applications of `core-guidelines`, plus Go-only rules. Every rule has a Do an
 - Parse into a typed value at the boundary (`parseLimit(string) (Limit, error)`).
 - Bound reads with `http.MaxBytesReader` and `io.LimitReader`.
 - SQL follows [`sql-guidelines`](../sql-guidelines/SKILL.md), whose examples are in Go: placeholders through `QueryContext`, static query text, `rows.Close` and `rows.Err`.
+- Peer and protocol limits ([examples](references/examples.md#peer-limits)): a `maxDepth` argument through every recursive decode; `conn.SetReadDeadline(clk.Now().Add(idle))` before each message; a per-peer `semaphore.Weighted` (`golang.org/x/sync/semaphore`) or bounded queue that stops the read loop when full; a per-peer `rate.Limiter` (`golang.org/x/time/rate`) on peer-triggered log lines beside a counter; `math/bits.Add64` and `Mul64`, or a comparison against the remaining length, before slicing with untrusted offsets; `crypto/subtle.ConstantTimeCompare` or `hmac.Equal` for secrets. A client-facing API makes these options where its project forbids default limits.
 - `exec.Command(name, args...)`, never `sh -c`. User-named paths through `os.Root` ([examples](references/examples.md#confined-paths)). HTML through `html/template`.
 
 ## Concurrency ([examples](references/examples.md#locks))
@@ -88,6 +89,7 @@ Go applications of `core-guidelines`, plus Go-only rules. Every rule has a Do an
 - One `Lock` and `defer Unlock` per function, at the top of its critical section. No unlock inside a conditional, no `with(func())` helpers. A release around I/O is two methods: one locked method reads what the I/O needs, another applies the result ([examples](references/examples.md#lock-scope)).
 - A compound condition over guarded state is a named method (`q.idle()`), not an inline `&&` chain.
 - Channels ([examples](references/examples.md#channels)): none exported as a field or package variable. A channel crosses a package boundary only as a direction-restricted value (`<-chan T`) that one side owns and closes. Every bounded channel states its full policy when full: block, drop or coalesce.
+- A goroutine that can fail fatally runs in an `errgroup.Group` from `errgroup.WithContext` (`golang.org/x/sync/errgroup`): its first error cancels the group's context, stopping its siblings, and the owner returns `g.Wait()`'s error from `Close`. A goroutine never logs a fatal error and returns on its own ([examples](references/examples.md#goroutine-failure)).
 - Never start a goroutine from a callback another component runs; enqueue work on the owner.
 - Every blocking operation selects on `ctx.Done()`. Timeouts use `context.WithTimeout`. Timers come from the injected clock and are stopped by their creator; no `time.Tick`.
 - Every sleep selects on `ctx.Done()` beside its timer, so shutdown never waits for it to run out. No `time.Sleep` in a component, not even for a backoff ([examples](references/examples.md#interruptible-sleep)).
@@ -139,7 +141,19 @@ A small `check` package, gated by a `debug` build tag:
 - `check.Held` is deliberately weak: a plain `sync.Mutex` has no owner, so it can only prove that some goroutine holds the lock (on an `RWMutex`, a read or a write hold), never that the caller does. For the same reason there is no `NotHeld` or read-hold variant: a failed `TryLock` cannot tell "I hold it" from "another goroutine holds it", so those would fire on correct code. "Must not hold" stays a comment, enforced by the lock order and by review or a model.
 - Tests, the race job and test environments build with the tag; release builds do not.
 
-## Observability ([examples](references/examples.md#traces))
+## Observability ([examples](references/examples.md#metrics))
+
+Metrics use Prometheus (`github.com/prometheus/client_golang`) ([examples](references/examples.md#metrics)):
+
+- Each component's constructor takes a `prometheus.Registerer` and registers through `promauto.With(reg)`; no `promauto.New...` or `prometheus.MustRegister` on the default registry outside `main`.
+- Names are `snake_case`, prefixed by the component, with the base unit and type suffix: `writer_commits_total`, `writer_commit_duration_seconds`, `writer_queued_batches`.
+- Label values come from constants in the package; a `*Vec` whose label could take a peer id, hash or address is a defect.
+- Histograms set `Buckets` explicitly (`prometheus.ExponentialBuckets`), covering the range that matters.
+- No code reads a metric (`testutil.ToFloat64` outside tests) to decide what to do.
+- A renamed metric keeps its old name registered, with `Help` starting `Deprecated: use <new>.`, for at least one release; a test compares the registered names against a committed list that only grows until a deprecation entry allows a removal.
+
+Traces ([examples](references/examples.md#traces)):
+
 
 - `runtime/trace`: a task per logical operation crossing goroutines, a region per stage, a region around each non-leaf lock acquisition, `trace.Log` for the job kind at shared resources. A task is the span of one operation: pass its context to every goroutine that works on it, so the trace groups their regions under it.
 - Task and region names are constants in one package. End regions with `defer` or `trace.WithRegion` so an early return cannot leave one open.

@@ -11,7 +11,8 @@ A model earns its keep by finding the interleaving a human would not. Everything
 
 ## Model-first workflow ([examples](references/examples.md#model-first))
 
-- A suspected defect is reproduced in the model before any test or fix is written: a `<Name>Bug` config that models the code as it is and fails, and a `<Name>Fixed` config that models the proposed fix and passes.
+- A suspected defect in stateful code (interleaving, ordering, lifecycle, locks, exclusion, a state machine) is reproduced in the model before any test or fix is written: a `<Name>Bug` config that models the code as it is and fails, and a `<Name>Fixed` config that models the proposed fix and passes.
+- Pure code, a computation with no state over time, is not modelled: it goes straight to a failing test (core [Model first](../core-guidelines/SKILL.md#model-first)).
 - Then a test in the real code that fails for the same reason, then the fix. The model tells you what the test must reproduce.
 - Stress loops and reruns confirm what the model found; they never replace it. A flake that does not reproduce in isolation is a cue to model, not to rerun.
 - Every review finding on the fix goes back into the model (a new Bug config the finding fails), so the model never trails the code.
@@ -87,6 +88,7 @@ A model's traces, replayed against the code's machines, catch drift in both dire
 - Every replay exception gets a ruling: the model learns the code, the code is fixed as its own change, or the defect is kept and pinned. Never a silent skip list.
 - A model observable must be observable in the code. A model that decides by information the implementation cannot have (an ID order where the code sees only send order) produces traces no code can follow.
 - After regenerating a corpus, check that the key actions are still covered, and raise the simulation count if not ([examples](references/examples.md#coverage)).
+- Go: a helper library for replaying a corpus against Go machines is planned. Until it lands, this skill sets no rules for the replay harness itself.
 
 ## Running TLC safely ([examples](references/examples.md#running-tlc))
 
