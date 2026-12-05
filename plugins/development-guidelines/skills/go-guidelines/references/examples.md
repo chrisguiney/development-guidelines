@@ -10,7 +10,7 @@ Do and Don't pairs for each rule in [SKILL.md](../SKILL.md), one file per topic.
 - [Errors and untrusted input](examples/errors-and-input.md): wrapping, results with an error, secrets, cancellation, typed boundary values, confined paths, peer limits.
 - [Concurrency](examples/concurrency.md): locks, lock ownership, lock order, lock scope, atomics, channels, goroutine failure, interruptible sleep.
 - [Lifecycle](examples/lifecycle.md): New and Close(ctx), one shutdown deadline, handles, injected clocks.
-- [Design patterns](examples/patterns.md): effects, commands, broadcast wake, wait set, snapshots, generations, outbox, publish and subscribe, descriptors.
+- [Design patterns](examples/patterns.md): effects, commands, refusals, answers, broadcast wake, wait set, snapshots, generations, outbox, publish and subscribe, descriptors.
 - [Diagrams](examples/diagrams.md): state and sequence diagrams in a package README.md.
 - [Assertions](examples/assertions.md): the check package, slow checks, lock-held checks.
 - [Logging, metrics and traces](examples/observability.md): slog, Prometheus metrics and runtime/trace tasks and regions.

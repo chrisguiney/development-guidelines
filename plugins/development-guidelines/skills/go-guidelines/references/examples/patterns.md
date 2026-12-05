@@ -129,15 +129,22 @@ case state.PublishAdmitted:
 Do: one translator per child, called by every input that steps it; a dropped effect goes through one helper that says why.
 
 ```go
-// Begin opens a transition for a new writer.
-func (m *Machine) Begin() (uint64, []Effect) {
+// Begin opens a transition for a new writer. Its answer, BeginAdmitted or
+// BeginParked, carries the writer's id.
+func (m *Machine) Begin() ([]Effect, error) {
+	// If the machine is closed, then no writer is enqueued, so that Close
+	// has no new writer to wait for.
+	if m.closed {
+		return nil, ErrClosed
+	}
+
 	id := m.enqueue(writer{})
 
 	out := m.applyPinEffects(m.pins.WriterRequest(id, pins.Instant), nil)
 
 	m.verify()
 
-	return id, out
+	return out, nil
 }
 
 // openTransition admits writer id. The publish machine's Settle is dropped:
@@ -156,7 +163,7 @@ func (m *Machine) openTransition(id uint64) {
 Don't: a second inline switch over the child's effects, and a child call whose effects vanish.
 
 ```go
-func (m *Machine) Begin() (uint64, []Effect) {
+func (m *Machine) Begin() ([]Effect, error) {
 	id := m.enqueue(writer{})
 	var out []Effect
 	for _, e := range m.pins.WriterRequest(id, pins.Instant) {
@@ -170,7 +177,7 @@ func (m *Machine) Begin() (uint64, []Effect) {
 		}
 	}
 
-	return id, out
+	return out, nil
 }
 ```
 
@@ -220,6 +227,128 @@ func (t Turn) End() error {
 		return m.Leave(t.ticket, now)
 	})
 }
+```
+
+## Refusals
+
+Do: a refused input changes nothing and returns no effects; a step that happened returns its effects, with its outcome as an effect.
+
+```go
+// Begin starts a batch on sel's connection. It returns ErrClosed, with no
+// effects, once the machine is closed. A connection a fork candidate holds
+// is an outcome: the step consumes the continuation and emits Claimed.
+func (m *Machine) Begin(sel Selection, now time.Time) ([]Effect, error) {
+	// If the machine is closed, then nothing changes, so that the caller
+	// may discard everything but the error.
+	if m.closed {
+		return nil, ErrClosed
+	}
+
+	// If a candidate holds the connection, then the continuation is spent
+	// and the caller told, so that the loop does not retry the same start.
+	if m.claimed(sel.Conn) {
+		m.resume()
+		return m.publish(Claimed{Conn: sel.Conn}), nil
+	}
+
+	return m.publish(m.begin(sel, now)...), nil
+}
+```
+
+Don't: effects with an error. The caller must evaluate work the error claims did not happen, and every caller must know which errors carry effects.
+
+```go
+	if m.claimed(sel.Conn) {
+		m.resume()
+		return m.publish(), ErrClaimed
+	}
+```
+
+## Answers
+
+Do: the machine emits the caller's answer as its own effect; eval records it in the run's result as it performs it.
+
+```go
+// TurnRequested answers the request that asked for Ticket: granted at once,
+// or parked until a TurnGranted names it.
+type TurnRequested struct {
+	// Ticket is the request's ticket.
+	Ticket turns.Ticket
+
+	// Granted is set when the turn was granted in the same step.
+	Granted bool
+}
+
+// TurnGranted grants the turn to the parked request Ticket; the shell wakes it.
+type TurnGranted struct {
+	// Ticket is the parked request granted now.
+	Ticket turns.Ticket
+}
+```
+
+```go
+// eval performs each effect of a run and records the caller's answers in p.
+func (p *pass) eval(e state.Effect) {
+	switch e := e.(type) {
+	case state.TurnRequested:
+		// The request's own answer is recorded once, so that the caller
+		// learns its ticket without searching the effects.
+		check.Pre(!p.answered, "a request is answered once")
+		p.result.ticket, p.result.granted, p.answered = e.Ticket, e.Granted, true
+	case state.TurnGranted:
+		// A parked request was granted, so that it stops waiting.
+		close(p.s.wake(e.Ticket))
+	...
+	}
+}
+
+// Request asks for a turn and waits until it is granted.
+func (s *Shell) Request(ctx context.Context, level turns.Level) (Turn, error) {
+	r, err := s.run(ctx, commands.RequestTurn{Level: level})
+	if err != nil {
+		return Turn{}, err
+	}
+
+	// If the request parked, then wait for its grant, so that the turn is
+	// held when Request returns.
+	if !r.granted {
+		if err := s.awaitGrant(ctx, r.ticket); err != nil {
+			return Turn{}, err
+		}
+	}
+
+	return Turn{s: s, t: r.ticket}, nil
+}
+```
+
+Don't: search the effects for the caller's data. One effect type then means two things (the requester's own grant and another waiter's), the shell must work out which before it can evaluate, and every caller repeats the search.
+
+```go
+// requested returns the ticket the request's effects name and whether it
+// was granted at once.
+func requested(fx []state.Effect) (turns.Ticket, bool) {
+	for _, e := range fx {
+		if g, ok := e.(state.TurnGranted); ok {
+			return g.Ticket, true
+		}
+
+		if p, ok := e.(state.TurnParked); ok {
+			return p.Ticket, false
+		}
+	}
+
+	return 0, false
+}
+
+t, granted := requested(fx)
+own := waiter{ticket: t} // eval must skip waking the requester's own grant
+s.eval(steps{effects: fx, own: own})
+```
+
+Don't: return data beside the effects. The caller then has two channels for what the step did.
+
+```go
+func (m *Machine) Begin() (uint64, []Effect)
 ```
 
 ## Broadcast wake
