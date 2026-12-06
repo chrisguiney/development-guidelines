@@ -96,6 +96,7 @@ A cap that blocks a change says the unit does too much: factor the behaviour out
 ## Structure
 
 - Low coupling, high cohesion: each component has one obvious responsibility and reaches others only through narrow interfaces declared by the consumer.
+- **A package's API is its own.** Nothing a package exports (a signature, a struct field, a returned value, an embedded type) names a type from one of its internal packages, even when the package is itself internal, so that its callers never import its internals and its internals can change without touching them. Declare the package's own type and translate at the boundary.
 - A type's fields are all exported (plain data, no behaviour) or all unexported (behaviour through methods), never mixed.
 - Dependencies form a DAG. An injected implementation is never the caller, a pointer to it, or a closure over its state; results flow up as return values.
 - **No circular pointers** (enforce). No value reaches itself by following pointers: no parent holding a child that points back, no two values pointing at each other. A child that needs its owner's state gets it as an argument from the owner's method. A handle may point at the value that issued it: that is a cycle only if the issuer, or a machine it owns, also keeps a pointer to the handle.

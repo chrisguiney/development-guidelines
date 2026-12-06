@@ -150,6 +150,41 @@ type Store interface {
 }
 ```
 
+## Own API
+
+Do: the package declares the types its callers see, and its shell translates them into the internal packages' types.
+
+```go
+package blockfetch
+
+// Header is a header the block-fetch shell may fetch a body for.
+type Header struct {
+	Point  ocommon.Point
+	Hash   lcommon.Blake2b256
+	Height uint64
+}
+
+// Deps holds the shell's dependencies.
+type Deps struct {
+	// Header returns the header at point, or false if the chain has none.
+	Header func(point ocommon.Point) (Header, bool)
+}
+
+func (h Header) batch() batches.Header {
+	return batches.Header{Point: h.Point, Hash: h.Hash, Height: h.Height}
+}
+```
+
+Don't: an exported field or signature that names an internal package's type. Every caller must import `batches`, and `batches` can never move under `internal/` or change shape without breaking them.
+
+```go
+package blockfetch
+
+type Deps struct {
+	Header func(point ocommon.Point) (batches.Header, bool)
+}
+```
+
 ## Pure computation
 
 Do:
