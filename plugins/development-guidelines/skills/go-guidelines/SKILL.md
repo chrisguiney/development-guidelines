@@ -15,6 +15,8 @@ Go applications of `core-guidelines`, plus Go-only rules. Every rule has a Do an
 - A method named for a critical section replaces an inline lock, defer and closure block.
 - An exported type that moves keeps its old name through a type alias, marked `Deprecated:` ([examples](references/examples/naming.md#type-aliases)).
 - Commands are executed (`Exec`, the shell's `exec`); effects are applied (the shell's `apply`). `eval` is not used for effects.
+- A file named for what it holds respects number: a file of many effects is `effects.go`, of many results `results.go`, of many commands `commands.go`; a file for one type takes that type's name in the singular (`shell.go`, `executor.go`).
+- What the machine hands back to a caller is a result: the sealed union is `Result`, in `results.go`, and the run's typed result is `result[R]`.
 
 ## Functions ([examples](references/examples/naming.md#functions))
 
