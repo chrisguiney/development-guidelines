@@ -221,6 +221,7 @@ Model-driven development is the default for stateful code, in new work and in re
 - Code with both splits along the line between pure computation and I/O (see Structure): the machine and its shell are modelled; the pure functions they call are table-tested.
 - **Code that started without a model is caught up by risk**, tracked in a coverage matrix with one row per input and effect, each rated for fidelity and checked mechanically against the code ([coverage](../tla-guidelines/references/coverage.md)). "Has a model" is not "is covered": a row whose model has drifted from the code counts as uncovered.
 - **A model violation is a model bug, a code bug or a design gap**, decided by finding each step of the trace in the code and reproducing it as a failing test ([triage](../tla-guidelines/references/triage.md)). A design gap goes to the design's owner, not to whoever found it.
+- Where agents do the work, each role is its own dispatch, at the lowest tier that can verify its own result ([`agent-dispatch`](../agent-dispatch/SKILL.md)).
 - Model and code are kept in step by the same commit discipline as code and tests: the spec, its coverage rows and its corpus change together, on an integration branch that pairs with the code's ([keeping in sync](references/model-driven.md#keeping-in-sync)).
 
 ## Observability

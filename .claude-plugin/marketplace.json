@@ -10,7 +10,7 @@
     {
       "name": "development-guidelines",
       "source": "./plugins/development-guidelines",
-      "description": "Core development rules and per-language coding guidelines: Go, SQL, shell and TLA+."
+      "description": "Core development rules and per-language coding guidelines (Go, SQL, shell and TLA+), with tiered role subagents and a guide for dispatching them."
     }
   ]
 }

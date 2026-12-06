@@ -1,6 +1,6 @@
 # development-guidelines
 
-A Claude Code plugin with coding guidelines that Claude loads when writing, refactoring or reviewing code.
+A Claude Code plugin with coding guidelines that Claude loads when writing, refactoring or reviewing code, and tiered role subagents for the work the guidelines describe.
 
 | Skill | Loads when | Holds |
 | --- | --- | --- |
@@ -9,6 +9,39 @@ A Claude Code plugin with coding guidelines that Claude loads when writing, refa
 | `sql-guidelines` | code that talks to a relational database, in any language | parameters, static query text, bounded reads, transactions, migrations, indexes, NULL, result sets, dialects, generated query code; examples in `references/examples.md` |
 | `shell-guidelines` | shell commands run by an agent, and shell scripts | one command per call, quoting, zsh versus bash, exit status, background runs, macOS versus GNU tools, file edits, git and gh, guards, scratch cleanup, agent commands versus scripts; examples in `references/examples.md` |
 | `tla-guidelines` | TLA+ specs and TLC configs | modelling real code (goroutines, channels, locks), the model-first workflow, trace export and corpus replay, TLC performance and safe runs; examples in `references/examples.md`; coverage matrix and fidelity, reductions, trace corpus and violation triage in `references/` |
+| `agent-dispatch` | dispatching subagents | choosing role and tier, escalation triggers, cost rules, orchestrator duties, model-first sequencing; the brief template and tier-fit measures in `references/` |
+
+## Agents
+
+Role subagents in four tiers, named `<tier>-<role>`. The tier sets the model and the judgment the agent is trusted with; dispatch the lowest tier that can verify its own result ([`agent-dispatch`](plugins/development-guidelines/skills/agent-dispatch/SKILL.md)).
+
+| Tier | Model | Trusted with |
+| --- | --- | --- |
+| `principal-` | `fable` | cross-cutting design, final review gates, contradictions between specs |
+| `staff-` | `opus` | concurrency, lock order, cross-package redesign, model-first defect fixes, triage |
+| `senior-` | `sonnet` | well-specified implementation, replay authoring, re-reviews, merges, surveys |
+| `junior-` | `haiku` | mechanical, fully specified edits that a check proves |
+
+| Role | Does | Tiers |
+| --- | --- | --- |
+| `designer` | design documents, decompositions and decisions; no code | principal, staff |
+| `model-design-reviewer` | reviews models and designs against code and spec; read-only | principal, staff, senior |
+| `model-author` | writes and extends formal models; never edits product code | staff, senior |
+| `defect-fixer` | fixes one defect test-first, to a signed local commit | staff, senior |
+| `refactorer` | reshapes code with behaviour unchanged | staff, senior |
+| `replay-engineer` | trace-corpus replay and coverage tests | staff, senior |
+| `code-reviewer` | reviews a change, each finding verified; read-only | principal, staff, senior |
+| `integrator` | merges branches and ports fixes; builds the merged tree | staff, senior |
+| `surveyor` | read-only research returning facts with file and line | senior, junior |
+| `doc-steward` | propagates decided rulings into documents | senior, junior |
+| `mechanical-mover` | moves, renames and format passes with an empty semantic diff | senior, junior |
+
+The agent files are generated. Edit `agents-src/` (one file per role, one per tier, and the text all agents share), then run:
+
+```sh
+scripts/generate_agents.py          # write plugins/development-guidelines/agents/
+scripts/generate_agents.py --check  # fail on drift, or on a mismatch with the dispatch guide
+```
 
 ## Install
 
@@ -27,9 +60,17 @@ claude plugin marketplace update development-guidelines
 
 ```text
 .claude-plugin/marketplace.json
+agents-src/
+  shared.md                                     (text every agent carries)
+  roles/<role>.md                               (one per role, with a section per tier)
+  tiers/<tier>.md                               (one per tier)
+scripts/generate_agents.py                      (writes agents/; --check fails on drift)
 plugins/development-guidelines/
   .claude-plugin/plugin.json
+  agents/<tier>-<role>.md                       (generated)
   skills/
+    agent-dispatch/SKILL.md
+    agent-dispatch/references/{brief,measuring}.md
     core-guidelines/SKILL.md
     core-guidelines/references/{refactoring,model-driven,patterns,concurrency,nomenclature}.md
     go-guidelines/SKILL.md
@@ -50,6 +91,12 @@ plugins/development-guidelines/
 1. Create `skills/<language>-guidelines/SKILL.md` with a `description` naming the language, its file extensions and the topics it covers.
 2. State how each core rule applies in that language, plus rules that exist only there. Keep `SKILL.md` to rules; put every Do and Don't pair in `references/examples.md`, one section per rule, and link to it. Once that file passes about 600 lines, split it into topic files under `references/examples/` and keep `examples.md` as their index.
 3. Add the skill to the table above and bump `version` in `plugin.json`.
+
+## Adding a role or tier
+
+1. Add or edit `agents-src/roles/<role>.md`: list its tiers in the frontmatter and give each a section with a `description`, a `scope` and its escalation rows.
+2. Run `scripts/generate_agents.py`, then add the new agents to the decision table in `agent-dispatch`; `--check` fails until every agent is named there.
+3. Add the role to the table above and bump `version` in `plugin.json`.
 
 ## License
 
