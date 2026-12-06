@@ -83,6 +83,7 @@ Also known as hexagonal architecture. A component declares, in its own package, 
 - Dependencies form a DAG. An adapter is never the caller, a pointer to it, or a closure over its state.
 - Time, randomness, storage and the network are ports, so tests inject fakes.
 - A shell's external dependencies, the clock and logger included, are its ports, and arrive together as one value named `Ports` (never `Deps` or `Config`), passed to the constructor and held once. No dependency is copied into a field of its own beside it, so a reader finds every port in one place and a test fakes them all through one value.
+- Ports are system ports or domain ports. System ports (clock, logger, metrics, tracer) are the same in every component, carry no design signal and do not count toward the dependency cap; domain ports (stores, the chain, other shells, network clients, policies) are the component's real collaborators and do. Too many domain ports means the component has two jobs. Both kinds are injected through `Ports`; neither is reached through a global or ambient context, so the clock stays fakeable.
 
 ## 5. Sealed unions (algebraic data types)
 

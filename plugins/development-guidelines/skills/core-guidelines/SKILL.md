@@ -79,7 +79,7 @@ A change either refactors or changes behaviour, never both. Mixed together, a re
 | Function results | 2; past that, return a composite | review |
 | Exported members per type | 20 fields plus methods; past that, split | review |
 | Unexported methods per type | 16 | review |
-| Dependencies per component | about 7; more means it does two jobs | review |
+| Domain ports per component | about 7; more means it does two jobs. System ports (clock, logger, metrics, tracer) do not count | review |
 | File | 3,000 lines is big; split well before it | review |
 | Package or module | about 25 files; past that, split | review |
 
@@ -89,7 +89,7 @@ Reduce depth with guard clauses and early return; turn a long loop body into a m
 
 A cap that blocks a change says the unit does too much: factor the behaviour out into its own structure. Bookkeeping is the usual candidate, such as the set of parked callers a shell wakes (a wait set with explicit park, wake and withdraw, used under the shell's lock), a retry schedule or a window of in-flight requests. Never fit under a cap by merging two operations into one call whose meaning depends on its caller or on order, by inlining a second entry point that bypasses the shared one, or by moving code into a free function that still reaches into the type. Each of these dodges meets the number and keeps the problem ([Go examples](../go-guidelines/references/examples/size.md#size-caps)):
 
-- a dependency bundle counted as one dependency: every field of a `Ports` struct still counts, and a bundle that hides the number keeps every dependency;
+- a dependency bundle counted as one dependency: every domain-port field of a `Ports` struct still counts, and a bundle that hides the number keeps every dependency;
 - a grab-bag result struct or out-parameters to beat the result count: unrelated outputs mean several jobs;
 - embedding, or a sub-struct holding the same methods, to beat a method cap: the methods still serve one overloaded type;
 - closures, or positional `step1`/`step2` helpers sharing one mutable struct, to beat length or depth: it is still one function, split by position;
@@ -146,7 +146,7 @@ Reach for a recognised pattern when the problem is the one it solves, and name i
     2. **The model.** Every acquisition in the model releases on every path, including errors and cancellation, and the model checks that Close returns only after every handle ends. Drafting code from the model keeps each acquisition paired with its release.
     3. **Tests.** Every place that takes a handle has a test of each way out (success, error, early return, cancellation) that checks the issuer holds no handle afterwards, and the issuer has a test that Close waits for a held handle.
 3. **Turns, permits and pins**: exclusions as machine state, granted FIFO, never the shell lock.
-4. **Ports and adapters**: consumer-declared interfaces, injected through the constructor, forming a DAG. A shell's external dependencies, the clock and logger included, are its ports: one value named `Ports`, passed to the constructor and held once.
+4. **Ports and adapters**: consumer-declared interfaces, injected through the constructor, forming a DAG. A shell's external dependencies, the clock and logger included, are its ports: one value named `Ports`, passed to the constructor and held once. Ports are of two kinds: **system ports** (clock, logger, metrics, tracer), the same in every component and exempt from the dependency cap, and **domain ports** (stores, the chain, other shells, network clients, policies), which count; both are injected, never ambient.
 5. **Sealed unions**: a closed set of variants consumed by an exhaustive switch.
 6. **Strategy by descriptor**: one descriptor per variant, chosen at construction, instead of switches in logic.
 7. **Snapshot publication**: readers read an immutable published snapshot and recheck its version at use.

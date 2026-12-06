@@ -194,7 +194,7 @@ type Ports struct {
 
 ## Ports
 
-Do: one `Ports` struct in `ports.go`, beside the consumer interfaces it names. The clock and the logger are ports too. `New` takes it, adds the component attribute to the logger, and holds it once; every method reaches a dependency through `w.ports`.
+Do: one `Ports` struct in `ports.go`, beside the consumer interfaces it names. The clock and the logger are ports too. `New` takes it, adds the component attribute to the logger, and holds it once; every method reaches a dependency through `w.ports`. Domain ports (`Store`) come first and count toward the dependency cap; system ports (`Clock`, `Logger`) come last and do not.
 
 ```go
 // ports.go
