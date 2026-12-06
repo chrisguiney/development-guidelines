@@ -51,7 +51,8 @@ A change either refactors or changes behaviour, never both. Mixed together, a re
 - Build a value once all its parts are known, in one expression. Don't create it half-empty and fill it in with assignments afterwards.
 - Document every field of a type: what it holds and how it is used, directly above the declaration. A lock keeps its `protects a, b, c` comment instead (see Concurrency).
 - Package or module documentation lives in one place, the file the language reserves for it.
-- Keep one type's methods together, with its constructor directly under the type. Free functions go last.
+- Order a file: constants, then package-level variables, then type aliases, then interfaces, then exported types, then unexported types, then free functions; within constants and variables, exported before unexported. Each type is followed by its constructor and then its methods, never interwoven with another type's. A free constructor is the exception to free functions going last: it sits directly after its type's declaration.
+- A shell's handle types live together in one file named `handles`, so that a reader knows where to find them.
 - Put a blank line before each comment inside a block, unless the comment is the block's first line.
 - Group successive declarations of one kind into one block.
 

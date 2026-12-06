@@ -31,7 +31,16 @@ Go applications of `core-guidelines`, plus Go-only rules. Every rule has a Do an
 ## Layout ([examples](references/examples/layout.md#layout))
 
 - Package documentation lives in `doc.go`, which holds the package doc comment and the `package` clause and nothing else. No other file in the package has a package comment ([examples](references/examples/layout.md#package-documentation)).
-- Methods are grouped by receiver. A type's `New` or `new` constructor sits directly after the type; free functions go last in the file ([examples](references/examples/layout.md#file-order)).
+- A file declares, in this order ([examples](references/examples/layout.md#file-order)):
+    1. constants, exported then unexported;
+    2. package-level variables, exported then unexported, including the checks that a type satisfies an interface (`var _ Reader = (*File)(nil)`);
+    3. type aliases;
+    4. interfaces;
+    5. exported types, each followed by its `New` constructor and then its methods;
+    6. unexported types, each followed by its `new` constructor and then its methods;
+    7. free functions, except constructors: a free constructor (`New`, `new`, or any function whose job is to build one type) sits directly after its type's declaration, before the type's methods, never with the free functions.
+  One type's methods are never interwoven with another's, so that the reader finds a type's whole behaviour under its declaration.
+- A shell's handle types (each value a `Start...` method returns with an `End()`, and each facade such as `Ranges` that the shell hands out) live together in `handles.go`, each followed by its methods, so that a reader knows where to find them. The shell's methods that issue them stay in the shell's file.
 - A type and every one of its methods live in one file, the file that declares the type, so that a reader who opens the type's file finds all of its behaviour. Never split a type's methods across files (`shell.go`, `shell_ranges.go`, `shell_route.go`). A file that outgrows its cap is split by extracting a type with one job into its own file, never by moving methods of the same type elsewhere.
 - Two or more successive `var` declarations become one `var ( ... )` block ([examples](references/examples/layout.md#var-blocks)).
 - Blank lines separate the steps of a function, so a reader sees where one task ends and the next begins ([examples](references/examples/layout.md#blank-lines)):

@@ -44,9 +44,23 @@ package cache
 
 ### File order
 
-Do: each type, then its constructor, then its methods; free functions last.
+Do: constants, variables (interface checks included), aliases, interfaces, exported types, unexported types, free functions; exported before unexported; each type followed by its constructor and methods. A free constructor (`NewPool`, `newIdle`) is the one free function that does not go last: it sits directly after its type.
 
 ```go
+const DefaultSize = 8
+
+const dialRetries = 3
+
+var ErrClosed = errors.New("pool: closed")
+
+var _ io.Closer = (*Conn)(nil)
+
+type ID = uint64
+
+type Dialer interface {
+	Dial(ctx context.Context) (*Conn, error)
+}
+
 type Pool struct{ ... }
 
 func NewPool(size int) *Pool { ... }
@@ -59,26 +73,55 @@ type Conn struct{ ... }
 
 func (c *Conn) Close() error { ... }
 
+type idle struct{ ... }
+
+func newIdle(size int) *idle { ... }
+
+func (i *idle) take() (*Conn, bool) { ... }
+
 func dialTimeout(cfg Config) time.Duration { ... }
 ```
 
-Don't: methods of two types woven together, the constructor far from its type, helpers in between.
+Don't: a variable declared between methods, an interface after the types that use it, an unexported type before an exported one, methods of two types woven together, the constructor far from its type.
 
 ```go
-type Pool struct{ ... }
+type idle struct{ ... }
 
-type Conn struct{ ... }
+type Pool struct{ ... }
 
 func (p *Pool) Get(ctx context.Context) (*Conn, error) { ... }
 
-func dialTimeout(cfg Config) time.Duration { ... }
+var ErrClosed = errors.New("pool: closed")
+
+type Conn struct{ ... }
 
 func (c *Conn) Close() error { ... }
+
+type Dialer interface {
+	Dial(ctx context.Context) (*Conn, error)
+}
 
 func NewPool(size int) *Pool { ... }
 
 func (p *Pool) Put(c *Conn) { ... }
+
+const dialRetries = 3
 ```
+
+Do: a shell's handles together in `handles.go`, each type with its methods; the shell's `Start...` methods stay in `shell.go`.
+
+```go
+// handles.go
+type Pin struct{ ... }
+
+func (p Pin) End() { ... }
+
+type Ranges struct{ ... }
+
+func (r Ranges) Done(id ID) error { ... }
+```
+
+Don't: one file per handle with a name that says nothing about what it holds (`shell_ranges.go`, `shell_route.go`), or the issuing method beside the handle instead of in the shell's file.
 
 ### Var blocks
 
