@@ -77,6 +77,7 @@ Go applications of `core-guidelines`, plus Go-only rules. Every rule has a Do an
 - An interface in an exported signature is exported and documented. Name single-method interfaces for the method (`Reader`, `Committer`), or a role noun where the `-er` form reads badly (`Sink`, `Source`); never `-erer`.
 - Add an interface when a second implementation or a test fake needs it, not in advance.
 - Pure functions apart from I/O ([examples](references/examples/interfaces.md#pure-computation)).
+- **Reserve `reflect` for serialization and deserialization:** encoders, decoders and the struct-tag machinery behind them. Elsewhere it is allowed but a last resort: it trades compile-time checks for runtime panics, hides which fields and types a function touches, and survives a rename it should have broken. Prefer an interface, a type switch over a sealed set, generics, or code generation.
 
 ## Errors ([examples](references/examples/errors-and-input.md#errors))
 
@@ -201,6 +202,7 @@ Traces ([examples](references/examples/observability.md#traces)):
 - Table tests: a slice of named cases declared inside the test, each run with `t.Run(tt.name, ...)` ([examples](references/examples/testing.md#table-tests)).
 - `defer goleak.VerifyNone(t)` (or the project's leak check) in each component test.
 - No package-level `var nowFunc = time.Now` seams; no `time.Sleep` to wait for an event.
+- No test-only access to unexported state: no `reflect`, `unsafe` or `go:linkname` to read another package's fields, and no exported backdoor that only tests call. Read what the test needs through the real read surface (a View or accessor that production code also uses), assert on observable effects, or move the test into the owning package.
 - Each machine gets a table test per input, a `pgregory.net/rapid` state-machine test against a small reference model in the test, and a native fuzz target whose seed corpus emits every effect at least once ([examples](references/examples/testing.md#property-tests)).
 - Each invariant has a mutation proof: break the guard, see the named test fail, restore. Never commit the mutation ([examples](references/examples/testing.md#mutation-proof)).
 - A run that expects rapid failures passes `-rapid.nofailfile`, then checks `git status`: a failing rapid test otherwise writes a file under `testdata/rapid/`.
