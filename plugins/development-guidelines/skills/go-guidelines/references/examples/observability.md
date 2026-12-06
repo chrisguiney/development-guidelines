@@ -134,7 +134,7 @@ func (l *Loop) applyChunk(ctx context.Context, c chunk) error {
 	if err != nil {
 		return fmt.Errorf("apply chunk %d: wait for writer: %w", c.id, err)
 	}
-	defer p.End()
+	defer p.End(ctx)
 
 	trace.Log(ctx, tracing.LogJob, "apply_chunk")
 

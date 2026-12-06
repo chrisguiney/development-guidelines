@@ -114,7 +114,7 @@ Do: a shell's handles together in `handles.go`, each type with its methods; the 
 // handles.go
 type Pin struct{ ... }
 
-func (p Pin) End() { ... }
+func (p Pin) End(_ context.Context) { ... }
 
 type Ranges struct{ ... }
 

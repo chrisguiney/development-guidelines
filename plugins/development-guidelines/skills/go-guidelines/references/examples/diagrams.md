@@ -46,7 +46,7 @@ sequenceDiagram
   deactivate S
   S->>W: perform Grant(w)
   W-->>C: Permit
-  C->>S: Permit.End()
+  C->>S: Permit.End(ctx)
   activate S
   Note over S: mu held
   S->>M: Release(w)
@@ -58,7 +58,7 @@ sequenceDiagram
   S->>M: Close()
   M-->>S: effects [Refused, Cancel(outstanding)]
   deactivate S
-  Note over S: wait for every Permit.End(); on ctx.Done() escalate, log, keep waiting
+  Note over S: wait for every Permit.End(ctx); on ctx.Done() escalate, log, keep waiting
   S->>W: join
   S-->>C: nil, no permit outstanding
 ```

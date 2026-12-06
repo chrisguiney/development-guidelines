@@ -214,7 +214,7 @@ func (s *Shell) leave(ctx context.Context, t turns.Ticket) error {
 Don't: a handle that builds a closure over the machine and hands it to the shell.
 
 ```go
-func (t Turn) End() error {
+func (t Turn) End(ctx context.Context) error {
 	return t.do(func(m *state.Machine, now time.Time) (state.Result[state.None], error) {
 		return m.Leave(t.ticket, now)
 	})

@@ -50,7 +50,7 @@ The terms these guidelines use with a specialised meaning, grouped by topic. Eac
 ## Handles, exclusions and lifecycle
 
 - **Handle** (scope guard). An obligation that outlives one call, as a value: returned by `Start`, ended by `End`. Holding it is the proof of the obligation; a failed `Start` returns none. Where: [Design patterns 2](patterns.md#2-handles-scope-guards). Refs: Alexandrescu and Marginean 2000.
-- **Start, End.** *House terms.* The pair that issues and ends a handle. `End` is safe to call more than once and from a deferred call; after `Close`, it is a no-op. Where: [Design patterns](../SKILL.md#design-patterns-catalogue).
+- **Start, End.** *House terms.* The pair that issues and ends a handle; every `End` takes the caller's context, so all handles share one shape. `End` is safe to call more than once and from a deferred call; after `Close`, it is a no-op. Where: [Design patterns](../SKILL.md#design-patterns-catalogue).
 - **Ticket.** The identifier by which an issuer tracks an outstanding handle or a queued request in machine state, so that it never holds a pointer to the handle. Where: [Design patterns 2](patterns.md#2-handles-scope-guards).
 - **Exclusion.** A right that keeps others out while held: a turn, a permit or a pin. An exclusion that spans I/O is machine state, never the shell's lock. Where: [Design patterns 3](patterns.md#3-turns-permits-and-pins).
 - **Turn** (ticket lock). One holder at a time, granted in arrival order. Where: [Design patterns 3](patterns.md#3-turns-permits-and-pins). Refs: [Mellor-Crummey and Scott 1991][mcs1991].

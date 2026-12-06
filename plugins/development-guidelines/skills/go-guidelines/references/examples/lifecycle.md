@@ -223,7 +223,7 @@ type Permit struct {
 //	if err != nil {
 //		return err
 //	}
-//	defer p.End()
+//	defer p.End(ctx)
 //
 // A held permit blocks every other writer and blocks Close. While holding
 // it, the caller must not wait on anything that waits for a permit.
@@ -231,7 +231,7 @@ func (g *Gate) StartWrite(ctx context.Context) (Permit, error)
 
 // End returns the permit. It never waits, never panics, and is safe to call
 // more than once and from a defer: only the first call does anything.
-func (p Permit) End()
+func (p Permit) End(_ context.Context)
 
 // flush needs the permit, so it cannot run without one.
 func (g *Gate) flush(p Permit, b Batch) error
@@ -311,11 +311,11 @@ func TestGateCloseWaitsForPermit(t *testing.T) {
 		synctest.Wait()
 		require.Equal(t, 1, g.Outstanding())
 
-		p.End()
+		p.End(ctx)
 		require.NoError(t, <-done)
 		require.Zero(t, g.Outstanding())
 
-		p.End() // no-op after Close
+		p.End(ctx) // no-op after Close
 
 		_, err = g.StartWrite(t.Context())
 		require.ErrorIs(t, err, gate.ErrClosed)
