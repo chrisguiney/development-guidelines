@@ -15,6 +15,7 @@ Go applications of `core-guidelines`, plus Go-only rules. Every rule has a Do an
 - A method named for a critical section replaces an inline lock, defer and closure block.
 - An exported type that moves keeps its old name through a type alias, marked `Deprecated:` ([examples](references/examples/naming.md#type-aliases)).
 - Commands are executed (`Exec`, the shell's `exec`); effects are applied (the shell's `apply`). `eval` is not used for effects.
+- A command that feeds a port's outcome back to the machine is named in the past tense for what happened (`Sent`, `Inserted`, `InsertFailed`), never for the reaction the shell expects (`RecoverFailedInsert`, `ReleaseBatch`): the machine decides the response. Success and failure are separate commands, not one command with a flag; the machine gets the fact, and the shell keeps the error value and returns it.
 - A file named for what it holds respects number: a file of many effects is `effects.go`, of many results `results.go`, of many commands `commands.go`; a file for one type takes that type's name in the singular (`shell.go`, `executor.go`).
 - What the machine hands back to a caller is a result: the sealed union is `Result`, in `results.go`. A command type names the result it returns by implementing `commands.Returning[R]`.
 
