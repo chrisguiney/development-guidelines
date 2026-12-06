@@ -303,7 +303,7 @@ func (m *Machine) Begin(sel Selection, now time.Time) ([]Effect, error) {
 
 ## Answers
 
-Do: the machine emits the caller's answer as its own effect; apply records it in the run's result as it performs it.
+Do: the machine emits the caller's result as its own effect; apply records it as it performs it, and `run` returns it with the error, inferring its type from the command.
 
 ```go
 // TurnRequested answers the request that asked for Ticket: granted at once,
@@ -324,37 +324,55 @@ type TurnGranted struct {
 ```
 
 ```go
-// apply performs each effect of a run and records the caller's answers in p.
-func (p *pass) apply(e state.Effect) {
+// Returning is a Command whose caller is given an R. The shell's run takes
+// it, so the result a caller reads is the one its command declares, checked
+// when the code is compiled.
+type Returning[R state.Result] interface {
+	Command
+
+	// returns ties the command to R; it does nothing and is never called.
+	returns(R)
+}
+
+var (
+	_ Returning[state.TurnRequested] = RequestTurn{}
+	_ Returning[state.None]          = Release{}
+)
+
+func (RequestTurn) returns(state.TurnRequested) {}
+```
+
+```go
+// apply performs each effect of a run and records the command's result.
+func (x *executor[R]) apply(e state.Effect) {
 	switch e := e.(type) {
 	case state.TurnRequested:
-		// The request's own answer is recorded once, so that the caller
+		// The request's own result is recorded once, so that the caller
 		// learns its ticket without searching the effects.
-		check.Pre(!p.answered, "a request is answered once")
-		p.result.ticket, p.result.granted, p.answered = e.Ticket, e.Granted, true
+		x.record(e)
 	case state.TurnGranted:
 		// A parked request was granted, so that it stops waiting.
-		close(p.s.wake(e.Ticket))
+		close(x.s.wake(e.Ticket))
 	...
 	}
 }
 
 // Request asks for a turn and waits until it is granted.
 func (s *Shell) Request(ctx context.Context, level turns.Level) (Turn, error) {
-	r, err := s.run(ctx, commands.RequestTurn{Level: level})
+	r, err := run(s, ctx, commands.RequestTurn{Level: level})
 	if err != nil {
 		return Turn{}, err
 	}
 
 	// If the request parked, then wait for its grant, so that the turn is
 	// held when Request returns.
-	if !r.granted {
-		if err := s.awaitGrant(ctx, r.ticket); err != nil {
+	if !r.Granted {
+		if err := s.awaitGrant(ctx, r.Ticket); err != nil {
 			return Turn{}, err
 		}
 	}
 
-	return Turn{s: s, t: r.ticket}, nil
+	return Turn{s: s, t: r.Ticket}, nil
 }
 ```
 
