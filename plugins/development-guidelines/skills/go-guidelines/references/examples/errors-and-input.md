@@ -116,7 +116,7 @@ Do: return a cancellation without logging it; log a failure of one job and go on
 ```go
 func (c *Consumer) loop(ctx context.Context) error {
 	for {
-		job, err := c.queue.Next(ctx)
+		job, err := c.ports.Queue.Next(ctx)
 		if errors.Is(err, context.Canceled) {
 			return nil // shutdown: expected, nothing to report
 		}
@@ -126,7 +126,7 @@ func (c *Consumer) loop(ctx context.Context) error {
 		}
 
 		if err := c.run(ctx, job); err != nil && !errors.Is(err, context.Canceled) {
-			c.logger.Warn("run job", "job_id", job.ID, "error", err)
+			c.ports.Logger.Warn("run job", "job_id", job.ID, "error", err)
 		}
 	}
 }
@@ -135,9 +135,9 @@ func (c *Consumer) loop(ctx context.Context) error {
 Don't: an error line on every clean shutdown.
 
 ```go
-job, err := c.queue.Next(ctx)
+job, err := c.ports.Queue.Next(ctx)
 if err != nil {
-	c.logger.Error("take job", "error", err) // "context canceled" at every stop
+	c.ports.Logger.Error("take job", "error", err) // "context canceled" at every stop
 	return err
 }
 ```
@@ -248,7 +248,7 @@ Do: a deadline on every read from a peer, renewed per message, from the injected
 
 ```go
 func (p *Peer) readMessage() (Message, error) {
-	if err := p.conn.SetReadDeadline(p.clk.Now().Add(p.idle)); err != nil {
+	if err := p.conn.SetReadDeadline(p.ports.Clock.Now().Add(p.idle)); err != nil {
 		return Message{}, fmt.Errorf("peer %s: set deadline: %w", p.id, err)
 	}
 
@@ -301,7 +301,7 @@ func (p *Peer) reject(err error) {
 	p.metrics.rejected.WithLabelValues(reason(err)).Inc()
 
 	if p.logLimit.Allow() { // a rate.Limiter per peer: 1 line per second, burst 5
-		p.logger.Warn("rejected message", "peer", p.id, "error", err)
+		p.ports.Logger.Warn("rejected message", "peer", p.id, "error", err)
 	}
 }
 ```
@@ -309,7 +309,7 @@ func (p *Peer) reject(err error) {
 Don't: a log line per bad message. A peer that sends garbage in a loop fills the disk and drowns every other line.
 
 ```go
-p.logger.Warn("rejected message", "peer", p.id, "error", err)
+p.ports.Logger.Warn("rejected message", "peer", p.id, "error", err)
 ```
 
 Do: check arithmetic on untrusted lengths before slicing or allocating.

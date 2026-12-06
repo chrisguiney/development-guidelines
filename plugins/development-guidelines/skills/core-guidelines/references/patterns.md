@@ -82,6 +82,7 @@ Also known as hexagonal architecture. A component declares, in its own package, 
 - At most about 7 dependencies per component; more means it does two jobs.
 - Dependencies form a DAG. An adapter is never the caller, a pointer to it, or a closure over its state.
 - Time, randomness, storage and the network are ports, so tests inject fakes.
+- A shell's external dependencies, the clock and logger included, are its ports, and arrive together as one value named `Ports` (never `Deps` or `Config`), passed to the constructor and held once. No dependency is copied into a field of its own beside it, so a reader finds every port in one place and a test fakes them all through one value.
 
 ## 5. Sealed unions (algebraic data types)
 

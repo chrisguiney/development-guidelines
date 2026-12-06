@@ -8,17 +8,17 @@ Do: a goroutine owner starts in `New`; `Close(ctx)` refuses, cancels and waits, 
 
 ```go
 // New starts the flush loop. Close stops it.
-func New(clk Clock, sink Sink, every time.Duration, logger *slog.Logger) *Batcher {
+func New(p Ports, every time.Duration) *Batcher {
+	p.Logger = p.Logger.With("component", "batcher")
+
 	var (
 		stop, cancel   = context.WithCancel(context.Background())
 		abort, abandon = context.WithCancel(context.Background())
 	)
 
 	b := &Batcher{
-		clk:     clk,
-		sink:    sink,
+		ports:   p,
 		every:   every,
-		logger:  logger.With("component", "batcher"),
 		cancel:  cancel,
 		abandon: abandon,
 		done:    make(chan struct{}),
@@ -43,7 +43,7 @@ func (b *Batcher) Close(ctx context.Context) error {
 	select {
 	case <-b.done:
 	case <-ctx.Done():
-		b.logger.Warn("close waiting for the flush loop", "queued", b.queued())
+		b.ports.Logger.Warn("close waiting for the flush loop", "queued", b.queued())
 		b.abandon()
 		<-b.done
 	}
@@ -137,14 +137,14 @@ func (s *Server) Close() error {
 }
 ```
 
-## Deps
+## Port contracts
 
-Do: each dependency says what it is for, how it must behave, and the contracts its type cannot express.
+Do: each field of `Ports` says what the dependency is for, how it must behave, and the contracts its type cannot express ([ports](interfaces.md#ports)).
 
 ```go
-// Deps are the Writer's collaborators. New does not take ownership of any of
-// them.
-type Deps struct {
+// Ports are the Writer's external dependencies. New does not take ownership
+// of any of them.
+type Ports struct {
 	// DB is the write connection batches are committed through. Writer is
 	// its only writer; the caller closes it after Writer.Close returns.
 	DB *sql.DB
@@ -166,7 +166,7 @@ type Deps struct {
 Don't: fields with no comment, or a comment that only repeats the type. The reader cannot tell who closes `DB`, whether `Sink` may block, or whether `Clock` may be nil.
 
 ```go
-type Deps struct {
+type Ports struct {
 	DB     *sql.DB      // the database
 	Sink   Sink         // the sink
 	Clock  Clock
@@ -337,7 +337,7 @@ func (g *Gate) StartWrite(ctx context.Context) (*Permit, error)
 
 ## Clock
 
-Do: each package declares the clock methods it calls; production and tests share one implementation each.
+Do: each package declares the clock methods it calls and takes the clock as a port, a field of its `Ports`; production and tests share one implementation each.
 
 ```go
 package batch
@@ -367,7 +367,11 @@ func TestBatcherFlushesOnTimer(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		clk := clock.NewFake(start)
 		sink := &recordSink{}
-		b := batch.New(clk, sink, time.Second, slog.New(slog.DiscardHandler))
+		b := batch.New(batch.Ports{
+			Clock:  clk,
+			Sink:   sink,
+			Logger: slog.New(slog.DiscardHandler),
+		}, time.Second)
 
 		require.NoError(t, b.Add(item))
 
@@ -384,7 +388,7 @@ Don't: real time in a component, so its test must sleep; or the fake in producti
 
 ```go
 func (b *Batcher) loop(ctx context.Context) {
-	t := time.NewTimer(b.every)
+	t := time.NewTimer(b.every) // not b.ports.Clock.NewTimer
 	...
 	if time.Since(b.last) > b.every { ... }
 }

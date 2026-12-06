@@ -26,7 +26,7 @@ Go applications of `core-guidelines`, plus Go-only rules. Every rule has a Do an
 ## Size ([examples](references/examples/size.md#size-caps))
 
 - The core size caps apply to every function, test functions included. A table test's case table does not count toward the length cap; keep it inside the test function, never in a package variable.
-- A cap that blocks a change is met by factoring the behaviour out into a type with one job, never by the dodges core lists (a `Deps` struct used to hide the dependency count, a grab-bag result, embedding, closures or `step1`/`step2` helpers, bigger files, toggle methods, inlining).
+- A cap that blocks a change is met by factoring the behaviour out into a type with one job, never by the dodges core lists (a dependency bundle counted as one dependency, though every `Ports` field counts, a grab-bag result, embedding, closures or `step1`/`step2` helpers, bigger files, toggle methods, inlining).
 
 ## Layout ([examples](references/examples/layout.md#layout))
 
@@ -66,8 +66,9 @@ Go applications of `core-guidelines`, plus Go-only rules. Every rule has a Do an
 ## Packages and interfaces ([examples](references/examples/interfaces.md#interfaces))
 
 - Components live under `internal/`. A component never imports the package that assembles it, and never imports another component's concrete type (enforce).
-- A package's exported identifiers never mention a type from its own `internal/` subpackages, even when the package is itself under `internal/`: `blockfetch.Deps` takes a `blockfetch.Header`, not a `batches.Header`. The shell translates between its own types and its internal packages' types, so that a caller imports only the package, and a subpackage moved under `internal/` breaks no caller ([examples](references/examples/interfaces.md#own-api)).
+- A package's exported identifiers never mention a type from its own `internal/` subpackages, even when the package is itself under `internal/`: `blockfetch.Ports` takes a `blockfetch.Header`, not a `batches.Header`. The shell translates between its own types and its internal packages' types, so that a caller imports only the package, and a subpackage moved under `internal/` breaks no caller ([examples](references/examples/interfaces.md#own-api)).
 - Define an interface in the package that uses it, with only the methods that package calls: 1 to 3, for one purpose.
+- **A shell's external dependencies are its ports, the clock and logger included.** They arrive as one exported struct named `Ports` (never `Deps` or `Config`), the only dependency argument to `New`, which holds it once in a `ports` field and reaches each through it (`s.ports.Clock.Now()`). No dependency is copied into a field of its own, so a reader finds every port in one place and a test fakes them all through one value. `Ports` and the consumer interfaces it names live in `ports.go`. Values that tune the component (an interval, a size) are not ports and stay separate parameters ([examples](references/examples/interfaces.md#ports)).
 - **Aim for one method.** `io.Reader`, `io.Writer` and `io.Closer` each name one behaviour, so anything can satisfy them and a fake is a few lines. Two or three methods are fine when the consumer really calls them together; the cap is 3. Wider contracts are composed from small ones (`io.ReadWriter`, `io.ReadCloser`), never grown past the cap. Don't split an interface that already sits within the cap just to reach one method ([examples](references/examples/interfaces.md#one-method-interfaces)).
 - **Accept interfaces, return concrete types.** No `IStore`, `StoreInterface` or `StoreImpl`; no interface mirroring a struct; no interface declared next to its only implementation "for mocking".
 - An interface in an exported signature is exported and documented. Name single-method interfaces for the method (`Reader`, `Committer`), or a role noun where the `-er` form reads badly (`Sink`, `Source`); never `-erer`.
@@ -116,7 +117,7 @@ A component has one of three forms, chosen by what it owns:
 
 - No `Start` or `Run` after `New`: a constructed value is ready to use.
 - A field may be built lazily (`sync.Once`, first use) to keep the constructor tidy. Its comment says that it is lazy, what first builds it, and what it is before then ([examples](references/examples/lifecycle.md#lazy-fields)).
-- A constructor may take its dependencies as one `Deps` struct; every field still counts toward the dependency cap. **Each field has a comment saying what the dependency is for and how it is expected to behave, and names every contract the type system does not enforce**: who closes it and when (the caller closes it after `Close` returns), whether it must be safe for concurrent use, whether it may block or must return promptly, whether it may be nil, and whether it must outlive the component ([examples](references/examples/lifecycle.md#deps)).
+- Every field of `Ports` (see Packages and interfaces) counts toward the dependency cap. **Each field has a comment saying what the dependency is for and how it is expected to behave, and names every contract the type system does not enforce**: who closes it and when (the caller closes it after `Close` returns), whether it must be safe for concurrent use, whether it may block or must return promptly, whether it may be nil, and whether it must outlive the component ([examples](references/examples/lifecycle.md#port-contracts)).
 - No `Seal`, `Stop` or `Shutdown` beside `Close`: one call to manage. The top-level `Close` computes one deadline with `context.WithTimeout` and passes that context to every component's `Close`, producers first, timers and drivers last.
 
 ## Design patterns ([examples](references/examples/patterns.md#effects))
@@ -128,7 +129,7 @@ Go forms of the patterns in `core-guidelines` (catalogue: its `references/patter
 - **What the caller needs back is an effect, recorded by apply.** The shell runs a command through `run(ctx, cmd) (result, error)`. A fact the caller must have (the ticket it was given, whether it was granted, what became of a block) is its own effect type addressed to the caller, and apply writes it into the run's private `result` as it performs it. Nothing scans an effect list to find data: if the caller needs a fact, the machine emits an effect that carries it. An effect type has one meaning; a grant that answers the request and a grant that wakes another waiter are two types ([examples](references/examples/patterns.md#answers)).
 - **Diagrams**: the package `README.md` holds a `stateDiagram-v2` for each machine (inputs as transition labels, effects after a `/`) and a `sequenceDiagram` for each shell (lock held shown with `rect` or a note; `Close(ctx)` shown as refuse, cancel and wait, return); `doc.go` links to it ([examples](references/examples/diagrams.md#diagrams)).
 - **Handles**: a small value with a pointer to the shell that issued it and an `End()` method. Neither the shell nor its machines keep a pointer to the handle; they track it by ticket, so there is no cycle. Shutdown ends it as the core [Close](../core-guidelines/SKILL.md#close) rule says. A function that needs the exclusion takes the handle as a parameter ([examples](references/examples/lifecycle.md#handles)).
-- **Ports and adapters**: interfaces declared in the consuming package, passed to `New`; no exported setters.
+- **Ports and adapters**: interfaces declared in the consuming package, collected in one `Ports` struct in `ports.go`, passed to `New` and held once; no exported setters ([examples](references/examples/interfaces.md#ports)).
 - **Strategy by descriptor**: a `switch` on a variant (version, era, backend) inside logic becomes a descriptor struct per variant with function fields ([examples](references/examples/patterns.md#descriptor)).
 - **Broadcast wake**: one `chan struct{}` field replaced under the lock and closed after `Unlock`; a waiter reads its condition and the channel in one locked method, then selects on it with `ctx.Done()` ([examples](references/examples/patterns.md#broadcast-wake)).
 - **Wait set**: a small type holding `map[key]` entries of a channel and a woken flag, with no mutex of its own (its owner calls it under the owner's lock): `park(k) <-chan struct{}`, `wake(k) chan struct{}` (closed by the owner after `Unlock`), `withdraw(k)`, each asserting the key's state with `check`. The waiter selects on its channel with `ctx.Done()` and withdraws through the owner's normal input on cancellation ([examples](references/examples/patterns.md#wait-set)).
@@ -140,7 +141,7 @@ Go forms of the patterns in `core-guidelines` (catalogue: its `references/patter
 
 ## Time ([examples](references/examples/lifecycle.md#clock))
 
-- Each package declares its own consumer `Clock` interface with only the methods it calls, from `Now`, `NewTimer` and `AfterFunc`.
+- The clock is a port: each package declares its own consumer `Clock` interface with only the methods it calls, from `Now`, `NewTimer` and `AfterFunc`, and takes it as the `Clock` field of `Ports`.
 - One system implementation and one hand-driven fake live in a shared internal `clock` package. Only `_test.go` files import the fake (enforce).
 - Components never call `time.Now`, `time.NewTimer`, `time.AfterFunc` or `time.After` directly (enforce). Machines take `now time.Time` as an argument.
 - Tests of goroutines, waits and shutdown run inside `testing/synctest`, with timeouts driven by the fake clock.
@@ -161,13 +162,13 @@ A small `check` package, gated by a `debug` build tag:
 
 Logging ([examples](references/examples/observability.md#logging)):
 
-- Log with `log/slog` key-value attributes; take a `*slog.Logger` in the constructor with the component attached (`logger.With("component", "writer")`) ([examples](references/examples/observability.md#logging)).
+- Log with `log/slog` key-value attributes; take a `*slog.Logger` as the `Logger` field of `Ports`, and attach the component in `New` (`p.Logger.With("component", "writer")`) ([examples](references/examples/observability.md#logging)).
 - Durations as `time.Duration` rounded (`1.42s`), bytes formatted (`12 MiB`), ratios as percentages. Convert a `float64` before logging so `slog` never prints `1.2582912e+07`.
 - What is logged, and when, follows the Errors section: never log a cancellation, never log and continue past an I/O error.
 
 Metrics use Prometheus (`github.com/prometheus/client_golang`) ([examples](references/examples/observability.md#metrics)):
 
-- Each component's constructor takes a `prometheus.Registerer` and registers through `promauto.With(reg)`; no `promauto.New...` or `prometheus.MustRegister` on the default registry outside `main`.
+- Each component takes a `prometheus.Registerer` as a field of its `Ports` and registers through `promauto.With(reg)`; no `promauto.New...` or `prometheus.MustRegister` on the default registry outside `main`.
 - Names are `snake_case`, prefixed by the component, with the base unit and type suffix: `writer_commits_total`, `writer_commit_duration_seconds`, `writer_queued_batches`.
 - Label values come from constants in the package; a `*Vec` whose label could take a peer id, hash or address is a defect.
 - Histograms set `Buckets` explicitly (`prometheus.ExponentialBuckets`), covering the range that matters.

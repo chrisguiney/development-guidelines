@@ -44,11 +44,11 @@ func (p *Peer) redial(ctx context.Context) error {
 
 Each dodge below meets the number and misses the point. None is a substitute for the Do above.
 
-Don't: a `Deps` or `Config` bundle to beat the dependency count. The component still has nine dependencies; the bundle hides the count from review, and a field left unset is found at run time.
+Don't: count a dependency bundle as one dependency to beat the cap. `Ports` is how dependencies arrive ([ports](interfaces.md#ports)), but each field counts: this component still has nine dependencies, and calling it one argument hides that from review.
 
 ```go
-// Deps is everything Writer needs, so New takes one argument.
-type Deps struct {
+// Ports is everything Writer needs, so New takes one argument.
+type Ports struct {
 	Store   Store
 	Clock   Clock
 	Sink    Sink
@@ -60,7 +60,7 @@ type Deps struct {
 	Logger  *slog.Logger
 }
 
-func New(d Deps) *Writer
+func New(p Ports) *Writer
 ```
 
 Don't: a grab-bag result struct, or out-parameters, to beat the result count. Unrelated outputs mean the function does several jobs; the struct names no one thing.

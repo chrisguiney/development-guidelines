@@ -403,16 +403,16 @@ e := Entry{Key: key, Value: raw, Written: now}
 Do: compute every field, then build the value once.
 
 ```go
-func NewWorker(clk Clock, sink Sink, every time.Duration, logger *slog.Logger) *Worker {
+func NewWorker(p Ports, every time.Duration) *Worker {
+	p.Logger = p.Logger.With("component", "worker")
+
 	if every <= 0 {
 		every = time.Second
 	}
 
 	return &Worker{
-		clk:    clk,
-		sink:   sink,
-		every:  every,
-		logger: logger.With("component", "worker"),
+		ports: p,
+		every: every,
 	}
 }
 ```
@@ -420,15 +420,14 @@ func NewWorker(clk Clock, sink Sink, every time.Duration, logger *slog.Logger) *
 Don't: build a half-empty value and patch it, so a reader has to scan the whole function to learn what it holds.
 
 ```go
-func NewWorker(clk Clock, sink Sink, every time.Duration, logger *slog.Logger) *Worker {
+func NewWorker(p Ports, every time.Duration) *Worker {
 	w := &Worker{}
-	w.clk = clk
-	w.sink = sink
+	w.ports = p
 	w.every = every
 	if w.every <= 0 {
 		w.every = time.Second
 	}
-	w.logger = logger.With("component", "worker")
+	w.ports.Logger = p.Logger.With("component", "worker")
 	return w
 }
 ```
@@ -439,17 +438,12 @@ Do: each field says what it holds and how it is used.
 
 ```go
 type Worker struct {
-	// clk supplies the time for each tick; tests pass a fake clock.
-	clk Clock
-
-	// sink receives each flushed batch; a failed write keeps the batch for the next tick.
-	sink Sink
+	// ports are the clock, sink and logger NewWorker was given; the logger
+	// is tagged with component=worker.
+	ports Ports
 
 	// every is the time between flushes. NewWorker defaults it to one second.
 	every time.Duration
-
-	// logger is tagged with component=worker.
-	logger *slog.Logger
 }
 ```
 
@@ -457,10 +451,8 @@ Don't: a reader has to find every use of a field to learn what it is.
 
 ```go
 type Worker struct {
-	clk    Clock
-	sink   Sink
-	every  time.Duration // interval
-	logger *slog.Logger
+	ports Ports
+	every time.Duration // interval
 }
 ```
 

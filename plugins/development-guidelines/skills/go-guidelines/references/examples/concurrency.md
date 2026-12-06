@@ -286,14 +286,14 @@ Do: goroutines that can fail fatally run in an `errgroup` (`golang.org/x/sync/er
 ```go
 // New starts the take and flush loops. A fatal error in either stops both;
 // Close returns it.
-func New(q Queue, sink Sink, logger *slog.Logger) *Consumer {
+func New(p Ports) *Consumer {
+	p.Logger = p.Logger.With("component", "consumer")
+
 	ctx, cancel := context.WithCancel(context.Background())
 	g, ctx := errgroup.WithContext(ctx)
 
 	c := &Consumer{
-		queue:  q,
-		sink:   sink,
-		logger: logger.With("component", "consumer"),
+		ports:  p,
 		cancel: cancel,
 		group:  g,
 	}
@@ -318,7 +318,7 @@ func (c *Consumer) Close(ctx context.Context) error {
 	case err := <-done:
 		return err
 	case <-ctx.Done():
-		c.logger.Warn("close waiting for consumer loops")
+		c.ports.Logger.Warn("close waiting for consumer loops")
 		return <-done
 	}
 }
@@ -329,7 +329,7 @@ Don't: a goroutine that logs its fatal error and exits. The owner keeps running 
 ```go
 go func() {
 	if err := c.loop(ctx); err != nil {
-		c.logger.Error("consumer loop", "error", err) // the loop is gone; Close returns nil
+		c.ports.Logger.Error("consumer loop", "error", err) // the loop is gone; Close returns nil
 	}
 }()
 ```
@@ -341,7 +341,7 @@ Do: wait on the injected clock's timer and the context together, so `Close` neve
 ```go
 // pause waits d, or less if ctx ends first.
 func (r *Retrier) pause(ctx context.Context, d time.Duration) error {
-	t := r.clk.NewTimer(d)
+	t := r.ports.Clock.NewTimer(d)
 	defer t.Stop()
 
 	select {

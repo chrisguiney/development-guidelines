@@ -4,7 +4,7 @@ Do and Don't pairs for the rules in [SKILL.md](../../SKILL.md); the [index](../e
 
 ## Testing
 
-Do: the constructor takes the dependencies; the test injects fakes, closes the component and checks for leaks.
+Do: the constructor takes the dependencies as `Ports`; the test injects fakes, closes the component and checks for leaks.
 
 ```go
 func TestWorkerFlushesOnTick(t *testing.T) {
@@ -13,7 +13,11 @@ func TestWorkerFlushesOnTick(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		clk := clock.NewFake(start)
 		sink := &recordSink{}
-		w := NewWorker(clk, sink, time.Second, slog.New(slog.DiscardHandler))
+		w := NewWorker(Ports{
+			Clock:  clk,
+			Sink:   sink,
+			Logger: slog.New(slog.DiscardHandler),
+		}, time.Second)
 
 		clk.Advance(time.Second)
 		synctest.Wait()

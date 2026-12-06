@@ -4,7 +4,7 @@ Do and Don't pairs for the rules in [SKILL.md](../../SKILL.md); the [index](../e
 
 ## Interfaces
 
-Do: the consumer declares what it calls, exported because it appears in `New`.
+Do: the consumer declares what it calls, exported because it appears in its `Ports`.
 
 ```go
 package quote
@@ -14,9 +14,16 @@ type TxSource interface {
 	Tx(ctx context.Context, id string) (Tx, error)
 }
 
-func New(src TxSource) *Service {
+// Ports are Service's external dependencies.
+type Ports struct {
+	// Txs looks up the transactions Service quotes. It must be safe for
+	// concurrent use.
+	Txs TxSource
+}
+
+func New(p Ports) *Service {
 	return &Service{
-		src: src,
+		ports: p,
 	}
 }
 ```
@@ -164,8 +171,8 @@ type Header struct {
 	Height uint64
 }
 
-// Deps holds the shell's dependencies.
-type Deps struct {
+// Ports are the shell's external dependencies.
+type Ports struct {
 	// Header returns the header at point, or false if the chain has none.
 	Header func(point ocommon.Point) (Header, bool)
 }
@@ -180,8 +187,107 @@ Don't: an exported field or signature that names an internal package's type. Eve
 ```go
 package blockfetch
 
-type Deps struct {
+type Ports struct {
 	Header func(point ocommon.Point) (batches.Header, bool)
+}
+```
+
+## Ports
+
+Do: one `Ports` struct in `ports.go`, beside the consumer interfaces it names. The clock and the logger are ports too. `New` takes it, adds the component attribute to the logger, and holds it once; every method reaches a dependency through `w.ports`.
+
+```go
+// ports.go
+package writer
+
+// Store is the part of the block store Writer commits through.
+type Store interface {
+	// Commit makes b durable, or returns an error and stores nothing. It is
+	// called from Writer's goroutine only, never concurrently.
+	Commit(ctx context.Context, b Batch) error
+}
+
+// Clock is the part of a clock Writer uses.
+type Clock interface {
+	// Now returns the current time.
+	Now() time.Time
+}
+
+// Ports are Writer's external dependencies. New does not take ownership
+// of any of them.
+type Ports struct {
+	// Store receives each flushed batch. The caller closes it after
+	// Writer.Close returns.
+	Store Store
+
+	// Clock stamps each batch. Tests pass a fake; nil is not allowed.
+	Clock Clock
+
+	// Logger gets the component attribute added by New. It must be safe
+	// for concurrent use.
+	Logger *slog.Logger
+}
+```
+
+```go
+// writer.go
+
+// Writer batches blocks and commits them to its Store.
+type Writer struct {
+	// ports are New's dependencies, with the component attribute on Logger.
+	ports Ports
+
+	// every is the time between flushes.
+	every time.Duration
+}
+
+// New returns a Writer that flushes to p.Store every interval.
+func New(p Ports, every time.Duration) *Writer {
+	p.Logger = p.Logger.With("component", "writer")
+
+	return &Writer{
+		ports: p,
+		every: every,
+	}
+}
+
+func (w *Writer) flush(ctx context.Context, b Batch) error {
+	b.Stamp = w.ports.Clock.Now()
+
+	if err := w.ports.Store.Commit(ctx, b); err != nil {
+		return fmt.Errorf("flush batch %d: %w", b.Seq, err)
+	}
+
+	w.ports.Logger.Debug("batch flushed", "seq", b.Seq)
+
+	return nil
+}
+```
+
+Don't: a bundle named `Deps` held twice, once whole and once field by field, with the clock and logger copied out beside it and the clock also taken as its own argument. Two copies of one dependency can disagree, and a reader cannot tell which one a method uses.
+
+```go
+// Deps holds Writer's dependencies.
+type Deps struct {
+	Store  Store
+	Clock  Clock
+	Logger *slog.Logger
+}
+
+type Writer struct {
+	deps   Deps
+	store  Store        // a second copy of deps.Store
+	clk    Clock        // and of deps.Clock
+	logger *slog.Logger // and of deps.Logger
+}
+
+func New(d Deps, clk Clock) *Writer { // a clock in Deps and another beside it
+	return &Writer{
+		deps:   d,
+		store:  d.Store,
+		clk:    clk,
+		logger: d.Logger.With("component", "writer"),
+	}
 }
 ```
 
