@@ -203,7 +203,7 @@ func (c Leave) Exec(m *state.Machine, now time.Time) (state.Result[state.None], 
 ```go
 // leave ends turn t; Turn.End calls it.
 func (s *Shell) leave(ctx context.Context, t turns.Ticket) error {
-	_, err := run(s, ctx, commands.Leave{Ticket: t})
+	_, err := run(ctx, s, commands.Leave{Ticket: t})
 
 	return err
 }
@@ -332,19 +332,35 @@ type TurnGranted struct {
 ```
 
 ```go
-// Command is one input whose caller is given an R.
-type Command[R state.Return] interface {
+// Input is anything the shell executes against the machine, typed by what
+// the step returns.
+type Input[R state.Return] interface {
 	Exec(m *state.Machine, now time.Time) (state.Result[R], error)
 }
 
+// Command is an input a caller starts a run with.
+//
+//sumtype:decl
+type Command interface{ command() }
+
+// Feedback reports what a port call came to, inside a run; it never starts
+// one.
+//
+//sumtype:decl
+type Feedback interface{ feedback() }
+
 var (
-	_ Command[state.TurnRequested] = RequestTurn{}
-	_ Command[state.None]          = Release{}
+	_ Input[state.TurnRequested] = RequestTurn{}
+	_ Command                    = RequestTurn{}
+	_ Input[state.None]          = Release{}
+	_ Command                    = Release{}
 )
 
 func (c RequestTurn) Exec(m *state.Machine, now time.Time) (state.Result[state.TurnRequested], error) {
 	return m.RequestTurn(c.Level, now)
 }
+
+func (RequestTurn) command() {}
 ```
 
 A step with several outcomes returns a sealed sub-union, declared in `state` beside the method that produces it; its members belong to no other sub-union.
@@ -366,7 +382,10 @@ func (Requested) began() {}
 ```go
 // run executes cmd under the lock, applies its effects with the lock
 // released, and returns what cmd hands its caller.
-func run[R state.Return](s *Shell, ctx context.Context, cmd commands.Command[R]) (R, error) {
+func run[R state.Return, C interface {
+	commands.Input[R]
+	commands.Command
+}](ctx context.Context, s *Shell, cmd C) (R, error) {
 	res, err := s.exec(ctx, cmd)
 	if err != nil {
 		var zero R
@@ -380,7 +399,7 @@ func run[R state.Return](s *Shell, ctx context.Context, cmd commands.Command[R])
 
 // Request asks for a turn and waits until it is granted.
 func (s *Shell) Request(ctx context.Context, level turns.Level) (Turn, error) {
-	r, err := run(s, ctx, commands.RequestTurn{Level: level})
+	r, err := run(ctx, s, commands.RequestTurn{Level: level})
 	if err != nil {
 		return Turn{}, err
 	}
@@ -397,15 +416,12 @@ func (s *Shell) Request(ctx context.Context, level turns.Level) (Turn, error) {
 }
 ```
 
-Do: when port outcomes come back as follow-up commands, the follow-ups are a sealed union of their own, and one exhaustive switch executes each with its concrete type, so its return value is typed where it is handled.
+Do: a port outcome comes back as a `Feedback` input, and one exhaustive switch executes each with its concrete type, so its return value is typed where it is handled.
 
 ```go
-//sumtype:decl
-type Next interface{ next() } // Sent, Unsent, Inserted, InsertFailed, ...
-
-// follow executes one follow-up and hands on its effects.
-func (x *executor) follow(next commands.Next) []state.Effect {
-	switch c := next.(type) {
+// follow executes one feedback input and hands on its effects.
+func (x *executor) follow(fb commands.Feedback) []state.Effect {
+	switch c := fb.(type) {
 	case commands.Sent:
 		return x.late.account(step(x, c)) // state.Result[state.Returned]
 	case commands.Inserted:
