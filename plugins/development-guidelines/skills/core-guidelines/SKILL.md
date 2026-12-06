@@ -27,14 +27,15 @@ A change either refactors or changes behaviour, never both. Mixed together, a re
 5. **Plan a large refactor before writing it; don't wing it.** Anything that spans several modules, moves ownership of state or locks, or takes more than a few pull requests gets a written plan, reviewed before the first line of code. The plan names:
     - the target design, with a diagram of the components and what calls what;
     - the ordered steps, each landing on its own with tests green;
-    - how behaviour is shown unchanged at each step: tests that move, tests that stay, any model or parity check;
+    - the model work that lands ahead of each step, for stateful code;
+    - how behaviour is shown unchanged at each step: tests that move, tests that stay, the model's verdicts and trace replay, any parity check;
     - what is measured for performance, before and after;
     - where it can stop halfway and still leave the code better than it found it.
 
 ### Refactor steps ([details](references/refactoring.md))
 
 - **A commit either moves code unchanged or reshapes it in place, never both.** A move with edits in it cannot be reviewed as a move.
-- Order each stage: move, then model, then reshape. Never redesign while moving.
+- Order each stage: move, then model, then reshape. Never redesign while moving. The reshape is finished in the model before its first code commit ([Model first](#model-first)).
 - Swap a lock in one commit, every site of it. A half-swapped lock excludes nothing: old sites and new sites no longer exclude each other.
 - Before a reshape: route the tests through one fixtures file, pin every deliberately kept defect with a deterministic test, and port an old type's tests to its replacement before deleting it.
 - Merge the upstream base before each wave of work.
@@ -158,7 +159,7 @@ Reach for a recognised pattern when the problem is the one it solves, and name i
 12. **Publish and subscribe**: publish after unlock; every subscription states its full policy.
 13. **Single owner**: each loop has one owner; others enqueue on it; a caller-paced loop is a pull method.
 14. **Lock hierarchy**: ranked locks acquired in ascending order, checked as data.
-15. **Reference model**: behaviour stated once in a model and checked against the code by property tests and trace replay.
+15. **Reference model**: behaviour stated once in a model, written before the code, and checked against it by property tests, debug checks and trace replay.
 
 ## Concurrency ([details](references/concurrency.md))
 
@@ -202,17 +203,25 @@ The context does not cut the wait short. When it ends first, `Close` escalates c
 State each function's contract as pre- and post-condition checks that run in debug builds and tests and cost nothing in release builds. Expensive checks (iteration, allocation, I/O) must be removed by the compiler in release builds, and checks never have side effects.
 
 - A check relates several fields, state to an exclusion, or state to its history. It never restates the line above it.
-- Every safety invariant from a model that one component's state can express gets a runtime check.
+- **Model constraints become code checks, and code checks become model constraints** ([contracts both ways](references/model-driven.md#contracts-both-ways)). A model invariant one component's state can express is a self-check; an action guard is a refusal or a precondition; what an action establishes is a postcondition. In the other direction, a precondition is an action guard or an invariant, and a self-check is an invariant.
+- Every model invariant has a code check or a named test, and every code assertion has a model counterpart or a recorded reason why not (it is over pure computation, or observation only).
+- A value or order the model assumes (a positive timeout, a queue taken first-in-first-out) is pinned by a check where it enters the code.
 - A debug check holds in every legal state, shutdown interleavings included. For stateful code, check it in the model before writing it ([Model first](#model-first)); a check that fires on a legal path is a defect in the check.
 - Dropped handles are found by an idle check at test cleanup and a static rule that every `Start` has an `End` on every path, not by a runtime check.
 
 ## Model first
 
-What gets modelled depends on whether the code has state over time.
+Model-driven development is the default for stateful code, in new work and in refactoring alike ([details](references/model-driven.md)). What gets modelled depends on whether the code has state over time.
 
-- **Stateful code is modelled first.** Code whose correctness depends on interleaving, ordering, lifecycle, locks, exclusion or a state machine can be modelled, and should be: reproduce the defect or the design in the model (`tla-guidelines`), then write the failing test the model points to, then the code.
+- **Stateful code is modelled first.** Code whose correctness depends on interleaving, ordering, lifecycle, locks, exclusion or a state machine is modelled before it is written or changed (`tla-guidelines`). The loop is model, test, code, review, and back to the model.
+- **Every design change goes into the model before the code**, a refactor's as much as a fix's, in four steps: reshape the model, see the property fail without the change, see it pass with it, and mutate each new guard to see it caught. Drift stays bounded by one change, and a design that does not work is found before any code moves.
+- **Code starts when the change is done in the model** ([the gate](references/model-driven.md#done-in-the-model)): checked as above, state counts recorded, actions mapped to code, coverage rows and the DRIFT log updated, the trace corpus regenerated, and the model committed. The code change's brief names that commit.
+- **Every review change goes back into the model**, before it goes into the code.
 - **Pure code goes straight to a failing test.** A computation with no state over time (a fee formula, a decoder, a validation rule) gains nothing from a model of interleavings. Write a failing table test, plus a fuzz target where the input is untrusted, then the code.
 - Code with both splits along the line between pure computation and I/O (see Structure): the machine and its shell are modelled; the pure functions they call are table-tested.
+- **Code that started without a model is caught up by risk**, tracked in a coverage matrix with one row per input and effect, each rated for fidelity and checked mechanically against the code ([coverage](../tla-guidelines/references/coverage.md)). "Has a model" is not "is covered": a row whose model has drifted from the code counts as uncovered.
+- **A model violation is a model bug, a code bug or a design gap**, decided by finding each step of the trace in the code and reproducing it as a failing test ([triage](../tla-guidelines/references/triage.md)). A design gap goes to the design's owner, not to whoever found it.
+- Model and code are kept in step by the same commit discipline as code and tests: the spec, its coverage rows and its corpus change together, on an integration branch that pairs with the code's ([keeping in sync](references/model-driven.md#keeping-in-sync)).
 
 ## Observability
 
@@ -243,7 +252,8 @@ What gets modelled depends on whether the code has state over time.
 6. **Every invariant has a mutation that it catches**: break the guard, see the named test fail, restore. A mutation caught only by a timeout is a weak test.
 7. Fuzz every machine. A coordinator over several machines needs an input encoding that produces only enabled actions.
 8. A failing property-test run may write a failure file into the tree. A run that expects failures disables it and checks the tree after.
-9. **Networking tests bind port 0** on the loopback address and read the port back from the open listener. Never hardcode a port, and never probe for a free one: between the probe closing and the test binding, another process can take it.
+9. **Where a model exists, its traces are a test corpus for the package**: exported by script, committed in projected form, replayed against the machine on every run, and regenerated when the model changes. A model invariant is also ported as a property test named for it.
+10. **Networking tests bind port 0** on the loopback address and read the port back from the open listener. Never hardcode a port, and never probe for a free one: between the probe closing and the test binding, another process can take it.
 
 A unit test package stays under 60 seconds and 2 GiB under the race detector.
 
@@ -263,9 +273,10 @@ A unit test package stays under 60 seconds and 2 GiB under the race detector.
 - [ ] Input validated at the boundary, reads bounded, SQL meets `sql-guidelines`, no shell
 - [ ] No lock in a public API; each lock taken only by its own type; no circular pointers; locks documented and ranked; none held across blocking work; no atomics beside a lock
 - [ ] Every background task owned, cancellable and joined; one of the three lifecycle forms; one close call, one deadline; `Close` refuses, cancels and waits for every handle ([Close](#close)); every sleep interruptible
-- [ ] Stateful changes modelled first; pure changes start from a failing test
+- [ ] Stateful changes modelled first, refactors included: reshape, fails, passes, mutation, done in the model before code; review changes factored back; pure changes start from a failing test
+- [ ] Coverage rows, DRIFT log and trace corpus updated with the model; each model invariant paired with a code check or test, each code assertion with a model counterpart or a reason
 - [ ] Every task that can fail fatally is in a group its owner joins; peer inputs have depth, deadline, quota, log-rate, overflow and constant-time limits
-- [ ] Checks relate state, hold in every legal state and have a mutation that they catch
+- [ ] Checks relate state, hold in every legal state and have a mutation that they catch; assumed values and orders pinned by a check
 - [ ] Metrics in base units with bounded labels, registered by their owner, never read for decisions; renames and removals go through a deprecation path
 - [ ] Unit tests through constructors, time injected, no sleeps, leak-checked, machines fuzzed, sockets on port 0
 - [ ] Serialized paths measured if touched

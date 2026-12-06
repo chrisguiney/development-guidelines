@@ -149,8 +149,10 @@ Every lock has a rank, and every code path acquires in ascending rank. The rank 
 
 ## 15. Reference model (model-based testing)
 
-The behaviour that matters is stated once in a small model, either a formal specification or a reference implementation in the test, and the real code is checked against it.
+The behaviour that matters is stated once in a small model, either a formal specification or a reference implementation in the test, and the real code is checked against it. For stateful code the model comes first and the code follows it ([model-driven development](model-driven.md)).
 
-- Property tests drive random input sequences through both and compare after every step.
-- Traces exported from a formal model are replayed against the code; every divergence gets a ruling: the model learns the code, the code is fixed, or the defect is kept and pinned.
+- Property tests drive random input sequences through both and compare after every step; each is named for the model invariant it ports.
+- Traces exported from a formal model are a committed test corpus, replayed against the code; every divergence gets a ruling: the model learns the code, the code is fixed, or the defect is kept and pinned.
+- The model's invariants and guards are the code's debug checks, and the code's assertions are the model's invariants ([contracts both ways](model-driven.md#contracts-both-ways)).
 - The model observes only what the code can observe.
+- How faithfully the model reflects each input and effect is recorded per row and audited; a model that has drifted proves nothing about the code.
