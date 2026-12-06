@@ -214,31 +214,31 @@ func (s *Store) Compact(ctx context.Context) (int, error) {
 Don't: the error check runs straight into the next step.
 
 ```go
-func (m *Machine) Finish() ([]Effect, error) {
+func (m *Machine) Finish() (Result[None], error) {
 	fx, err := m.publish.Finish()
 	if err != nil {
-		return nil, fmt.Errorf("finish: %w", err)
+		return Result[None]{}, fmt.Errorf("finish: %w", err)
 	}
 	out := forwardSettles(fx, nil)
 	m.verify()
-	return out, nil
+	return Result[None]{Effects: out}, nil
 }
 ```
 
 Do: a blank line after the check's closing brace, and the self-check on its own.
 
 ```go
-func (m *Machine) Finish() ([]Effect, error) {
+func (m *Machine) Finish() (Result[None], error) {
 	fx, err := m.publish.Finish()
 	if err != nil {
-		return nil, fmt.Errorf("finish: %w", err)
+		return Result[None]{}, fmt.Errorf("finish: %w", err)
 	}
 
 	out := forwardSettles(fx, nil)
 
 	m.verify()
 
-	return out, nil
+	return Result[None]{Effects: out}, nil
 }
 ```
 
@@ -282,9 +282,9 @@ id, admitted := enqueued(fx)
 Do: one group per step: the guard, the state removed, the child call with its check, the translation, the self-check, the return.
 
 ```go
-func (m *Machine) PublishDone(id uint64) ([]Effect, error) {
+func (m *Machine) PublishDone(id uint64) (Result[None], error) {
 	if id == 0 || id != m.inflight {
-		return nil, ErrNotPublishing
+		return Result[None]{}, ErrNotPublishing
 	}
 
 	w := m.writers[id]
@@ -299,16 +299,16 @@ func (m *Machine) PublishDone(id uint64) ([]Effect, error) {
 
 	m.verify()
 
-	return out, err
+	return Result[None]{Effects: out}, err
 }
 ```
 
 Don't: every step in one block.
 
 ```go
-func (m *Machine) PublishDone(id uint64) ([]Effect, error) {
+func (m *Machine) PublishDone(id uint64) (Result[None], error) {
 	if id == 0 || id != m.inflight {
-		return nil, ErrNotPublishing
+		return Result[None]{}, ErrNotPublishing
 	}
 	w := m.writers[id]
 	delete(m.writers, id)
@@ -319,7 +319,7 @@ func (m *Machine) PublishDone(id uint64) ([]Effect, error) {
 	out = m.drain(m.translatePinEffects(m.pins.PublishDone(), 0, out))
 	m.verify()
 
-	return out, err
+	return Result[None]{Effects: out}, err
 }
 ```
 
@@ -500,10 +500,10 @@ type Pool struct {
 Do: one short line per step, saying why it runs and what it buys.
 
 ```go
-func (m *Machine) PublishDone(id uint64) ([]Effect, error) {
+func (m *Machine) PublishDone(id uint64) (Result[None], error) {
 	// A stale or forged id must not end another writer's publish.
 	if id == 0 || id != m.inflight {
-		return nil, ErrNotPublishing
+		return Result[None]{}, ErrNotPublishing
 	}
 
 	// Free the slot first, so the drain below can admit the next writer.
@@ -522,7 +522,7 @@ func (m *Machine) PublishDone(id uint64) ([]Effect, error) {
 
 	m.verify()
 
-	return out, err
+	return Result[None]{Effects: out}, err
 }
 ```
 
@@ -565,10 +565,10 @@ Don't: an outcome with no stake. "None outlives both" and "one entry per finishe
 Don't: comments that restate each line, or a paragraph where a line will do.
 
 ```go
-func (m *Machine) PublishDone(id uint64) ([]Effect, error) {
+func (m *Machine) PublishDone(id uint64) (Result[None], error) {
 	// Check that the id is not zero and equals inflight.
 	if id == 0 || id != m.inflight {
-		return nil, ErrNotPublishing
+		return Result[None]{}, ErrNotPublishing
 	}
 
 	// Get the writer, delete it from the map and set inflight to zero.
@@ -588,7 +588,7 @@ func (m *Machine) PublishDone(id uint64) ([]Effect, error) {
 
 	m.verify()
 
-	return out, err
+	return Result[None]{Effects: out}, err
 }
 ```
 

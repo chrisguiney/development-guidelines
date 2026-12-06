@@ -84,10 +84,10 @@ Don't: return work alongside an error, so that every caller must know which resu
 
 ```go
 // Begin returns the effects to perform, which are set even with ErrClaimed.
-func (m *Machine) Begin(sel Selection, now time.Time) ([]Effect, error) {
+func (m *Machine) Begin(sel Selection, now time.Time) (Result[Began], error) {
 	if m.claimed(sel) {
 		m.consume(sel)
-		return m.publish(), ErrClaimed
+		return Result[Began]{Effects: m.publish()}, ErrClaimed
 	}
 	...
 }

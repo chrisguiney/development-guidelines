@@ -131,11 +131,11 @@ Do: one translator per child, called by every input that steps it; a dropped eff
 ```go
 // Begin opens a transition for a new writer. Its answer, BeginAdmitted or
 // BeginParked, carries the writer's id.
-func (m *Machine) Begin() ([]Effect, error) {
+func (m *Machine) Begin() (Result[Began], error) {
 	// If the machine is closed, then no writer is enqueued, so that Close
 	// has no new writer to wait for.
 	if m.closed {
-		return nil, ErrClosed
+		return Result[Began]{}, ErrClosed
 	}
 
 	id := m.enqueue(writer{})
@@ -144,7 +144,7 @@ func (m *Machine) Begin() ([]Effect, error) {
 
 	m.verify()
 
-	return out, nil
+	return Result[Began]{Effects: out}, nil
 }
 
 // openTransition admits writer id. The publish machine's Settle is dropped:
@@ -163,7 +163,7 @@ func (m *Machine) openTransition(id uint64) {
 Don't: a second inline switch over the child's effects, and a child call whose effects vanish.
 
 ```go
-func (m *Machine) Begin() ([]Effect, error) {
+func (m *Machine) Begin() (Result[Began], error) {
 	id := m.enqueue(writer{})
 	var out []Effect
 	for _, e := range m.pins.WriterRequest(id, pins.Instant) {
@@ -177,7 +177,7 @@ func (m *Machine) Begin() ([]Effect, error) {
 		}
 	}
 
-	return out, nil
+	return Result[Began]{Effects: out}, nil
 }
 ```
 
@@ -195,35 +195,27 @@ type Leave struct {
 }
 
 // Exec steps m with the leave.
-func (c Leave) Exec(m *state.Machine, now time.Time) ([]state.Effect, error) {
+func (c Leave) Exec(m *state.Machine, now time.Time) (state.Result[state.None], error) {
 	return m.Leave(c.Ticket, now)
 }
 ```
 
 ```go
 // leave ends turn t; Turn.End calls it.
-func (s *Shell) leave(t turns.Ticket) error {
-	return s.do(commands.Leave{Ticket: t})
-}
+func (s *Shell) leave(ctx context.Context, t turns.Ticket) error {
+	_, err := run(s, ctx, commands.Leave{Ticket: t})
 
-// do locks, executes cmd, unlocks and applies the effects.
-func (s *Shell) do(cmd commands.Input) error {
-	out, err := s.exec(cmd)
-	if err != nil {
-		return fmt.Errorf("%T: %w", cmd, err)
-	}
-
-	s.apply(out)
-
-	return nil
+	return err
 }
 ```
+
+`run` locks, executes, unlocks, applies the effects and returns the command's return value ([Answers](#answers)).
 
 Don't: a handle that builds a closure over the machine and hands it to the shell.
 
 ```go
 func (t Turn) End() error {
-	return t.do(func(m *state.Machine, now time.Time) ([]state.Effect, error) {
+	return t.do(func(m *state.Machine, now time.Time) (state.Result[state.None], error) {
 		return m.Leave(t.ticket, now)
 	})
 }
@@ -231,27 +223,27 @@ func (t Turn) End() error {
 
 ## Refusals
 
-Do: a refused input changes nothing and returns no effects; a step that happened returns its effects, with its outcome as an effect.
+Do: a refused input changes nothing and returns no effects; a step that happened returns its effects, with its outcome as its return value.
 
 ```go
 // Begin starts a batch on sel's connection. It returns ErrClosed, with no
 // effects, once the machine is closed. A connection a fork candidate holds
-// is an outcome: the step consumes the continuation and emits Claimed.
-func (m *Machine) Begin(sel Selection, now time.Time) ([]Effect, error) {
+// is an outcome: the step consumes the continuation and returns Preempted.
+func (m *Machine) Begin(sel Selection, now time.Time) (Result[Began], error) {
 	// If the machine is closed, then nothing changes, so that the caller
 	// may discard everything but the error.
 	if m.closed {
-		return nil, ErrClosed
+		return Result[Began]{}, ErrClosed
 	}
 
 	// If a candidate holds the connection, then the continuation is spent
 	// and the caller told, so that the loop does not retry the same start.
 	if m.claimed(sel.Conn) {
 		m.resume()
-		return m.publish(Claimed{Conn: sel.Conn}), nil
+		return Result[Began]{Return: Preempted{By: sel.Conn}, Effects: m.publish()}, nil
 	}
 
-	return m.publish(m.begin(sel, now)...), nil
+	return m.begin(sel, now), nil
 }
 ```
 
@@ -260,7 +252,7 @@ Don't: effects with an error. The caller must apply work the error claims did no
 ```go
 	if m.claimed(sel.Conn) {
 		m.resume()
-		return m.publish(), ErrClaimed
+		return Result[Began]{Effects: m.publish()}, ErrClaimed
 	}
 ```
 
@@ -268,7 +260,7 @@ Do: check every rejection before the first change, and assert in debug builds th
 
 ```go
 // Step executes in on m, or rejects it with no change.
-func (m *Machine) Step(in Input, now time.Time) ([]Effect, error) {
+func Step[R Return](m *Machine, in Input[R], now time.Time) (Result[R], error) {
 	var before View
 
 	// Only debug builds keep the prior view, so that release builds pay
@@ -291,11 +283,11 @@ func (m *Machine) Step(in Input, now time.Time) ([]Effect, error) {
 Don't: change state, then reject. The machine is left in a state no complete step reaches.
 
 ```go
-func (m *Machine) Begin(sel Selection, now time.Time) ([]Effect, error) {
+func (m *Machine) Begin(sel Selection, now time.Time) (Result[Began], error) {
 	m.resume() // the continuation is spent...
 
 	if m.closed {
-		return nil, ErrClosed // ...and the refusal says nothing happened
+		return Result[Began]{}, ErrClosed // ...and the refusal says nothing happened
 	}
 	...
 }
@@ -303,11 +295,26 @@ func (m *Machine) Begin(sel Selection, now time.Time) ([]Effect, error) {
 
 ## Answers
 
-Do: the machine emits the caller's result as its own effect; apply records it as it performs it, and `run` returns it with the error, inferring its type from the command.
+Do: the machine hands the caller's result back as the step's return value, beside its effects; the command's type says what that value is, and `run` returns it with the error.
 
 ```go
+// Return is what a step hands back to its caller.
+//
+//sumtype:decl
+type Return interface{ stateReturn() }
+
+// Result is one step's outcome: the caller's return value, and the effects the
+// shell performs.
+type Result[R Return] struct {
+	// Return is addressed to the caller.
+	Return R
+
+	// Effects are addressed to the shell.
+	Effects []Effect
+}
+
 // TurnRequested answers the request that asked for Ticket: granted at once,
-// or parked until a TurnGranted names it.
+// or parked until a TurnGranted effect names it.
 type TurnRequested struct {
 	// Ticket is the request's ticket.
 	Ticket turns.Ticket
@@ -316,7 +323,8 @@ type TurnRequested struct {
 	Granted bool
 }
 
-// TurnGranted grants the turn to the parked request Ticket; the shell wakes it.
+// TurnGranted is an effect: it grants the turn to the parked request Ticket,
+// and the shell wakes it.
 type TurnGranted struct {
 	// Ticket is the parked request granted now.
 	Ticket turns.Ticket
@@ -324,37 +332,50 @@ type TurnGranted struct {
 ```
 
 ```go
-// Returning is a Command whose caller is given an R. The shell's run takes
-// it, so the result a caller reads is the one its command declares, checked
-// when the code is compiled.
-type Returning[R state.Result] interface {
-	Command
-
-	// returns ties the command to R; it does nothing and is never called.
-	returns(R)
+// Command is one input whose caller is given an R.
+type Command[R state.Return] interface {
+	Exec(m *state.Machine, now time.Time) (state.Result[R], error)
 }
 
 var (
-	_ Returning[state.TurnRequested] = RequestTurn{}
-	_ Returning[state.None]          = Release{}
+	_ Command[state.TurnRequested] = RequestTurn{}
+	_ Command[state.None]          = Release{}
 )
 
-func (RequestTurn) returns(state.TurnRequested) {}
+func (c RequestTurn) Exec(m *state.Machine, now time.Time) (state.Result[state.TurnRequested], error) {
+	return m.RequestTurn(c.Level, now)
+}
+```
+
+A step with several outcomes returns a sealed sub-union, declared in `state` beside the method that produces it; its members belong to no other sub-union.
+
+```go
+// Began is what Begin hands back: the batch was preempted, or a request was
+// made.
+//
+//sumtype:decl
+type Began interface {
+	Return
+	began()
+}
+
+func (Preempted) began() {}
+func (Requested) began() {}
 ```
 
 ```go
-// apply performs each effect of a run and records the command's result.
-func (x *executor[R]) apply(e state.Effect) {
-	switch e := e.(type) {
-	case state.TurnRequested:
-		// The request's own result is recorded once, so that the caller
-		// learns its ticket without searching the effects.
-		x.record(e)
-	case state.TurnGranted:
-		// A parked request was granted, so that it stops waiting.
-		close(x.s.wake(e.Ticket))
-	...
+// run executes cmd under the lock, applies its effects with the lock
+// released, and returns what cmd hands its caller.
+func run[R state.Return](s *Shell, ctx context.Context, cmd commands.Command[R]) (R, error) {
+	res, err := s.exec(ctx, cmd)
+	if err != nil {
+		var zero R
+		return zero, err
 	}
+
+	s.apply(res.Effects)
+
+	return res.Return, nil
 }
 
 // Request asks for a turn and waits until it is granted.
@@ -375,6 +396,26 @@ func (s *Shell) Request(ctx context.Context, level turns.Level) (Turn, error) {
 	return Turn{s: s, t: r.Ticket}, nil
 }
 ```
+
+Do: when port outcomes come back as follow-up commands, the follow-ups are a sealed union of their own, and one exhaustive switch executes each with its concrete type, so its return value is typed where it is handled.
+
+```go
+//sumtype:decl
+type Next interface{ next() } // Sent, Unsent, Inserted, InsertFailed, ...
+
+// follow executes one follow-up and hands on its effects.
+func (x *executor) follow(next commands.Next) []state.Effect {
+	switch c := next.(type) {
+	case commands.Sent:
+		return x.late.account(step(x, c)) // state.Result[state.Returned]
+	case commands.Inserted:
+		return effectsOf(x, step(x, c)) // state.Result[state.None]
+	...
+	}
+}
+```
+
+Don't: return the caller's result inside the effect list. The list then means two things, the shell must pick the result out and cast it, and a marker method is needed to tie the command to its result type.
 
 Don't: search the effects for the caller's data. One effect type then means two things (the requester's own grant and another waiter's), the shell must work out which before it can apply, and every caller repeats the search.
 
