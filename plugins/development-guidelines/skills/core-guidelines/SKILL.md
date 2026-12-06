@@ -12,6 +12,10 @@ New code meets every rule below, even where the surrounding file does not. Langu
 - Rules marked **(enforce)** are enforced by a test where the repository has one, such as an architecture test. Check the rest in review.
 - Code that does not meet a limit yet goes in an allowance file. That file only shrinks; no entry is added.
 
+## Nomenclature
+
+Terms with a specialised meaning here (port, shell, effect, handle, refusal, Bug config, ...) are defined by topic, with sources, in the [nomenclature](references/nomenclature.md).
+
 ## Scope of a change
 
 A change either refactors or changes behaviour, never both. Mixed together, a reviewer cannot tell which lines change what the code does, and a regression cannot be bisected to either half.

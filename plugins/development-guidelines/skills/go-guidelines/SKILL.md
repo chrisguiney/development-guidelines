@@ -5,7 +5,7 @@ description: Go coding rules for writing, refactoring or reviewing Go code - nam
 
 # Go guidelines
 
-Go applications of `core-guidelines`, plus Go-only rules. Every rule has a Do and Don't example in [references/examples.md](references/examples.md); read the section that matches the code in hand. Examples use a `check` package, a `debug` build tag and Prometheus; substitute the project's equivalents.
+Go applications of `core-guidelines`, plus Go-only rules. Every rule has a Do and Don't example in [references/examples.md](references/examples.md); read the section that matches the code in hand. Examples use a `check` package, a `debug` build tag and Prometheus; substitute the project's equivalents. Go-specific terms are defined in the [Go nomenclature](references/nomenclature.md), the rest in the [core nomenclature](../core-guidelines/references/nomenclature.md).
 
 ## Naming ([examples](references/examples/naming.md#naming))
 
