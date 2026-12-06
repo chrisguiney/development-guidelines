@@ -402,6 +402,48 @@ BlockFetchQueue.cfg             pass  1,204,331 states  pass  211,880 states    
 
 Don't: accept "all configs as expected" after an optimisation without checking that each Bug config still fails on the same property. A Bug config that starts passing means the optimisation removed the behaviour the bug needs.
 
+## Expect
+
+Do: name the property a Bug config must violate, and which kind of Bug config it is.
+
+```text
+\* PoolCloseNoWaitBug.cfg
+\* Mutation: Return without `held = 0`.
+\* EXPECT: NoHandleAfterClose
+\* SPEC: Pool.tla
+INVARIANT NoHandleAfterClose
+```
+
+```text
+$ scripts/run-model.sh specs/pool
+  fails  PoolCloseNoWaitBug.cfg (as expected) [NoHandleAfterClose]
+  WRONG  PoolLeakBug.cfg: violated 'TypeOK', expected 'NoLeak'
+  WRONG  PoolGrantBug.cfg: TLC could not check it (parse or evaluation error)
+```
+
+Don't: accept any failure. After an edit that swaps an `INVARIANT` line or breaks a definition, the config still "fails as expected" and no longer shows its defect.
+
+## Mutations
+
+Do: remove one guard and let the remaining actions produce the violation.
+
+```tla
+\* Mutation "NoStamp": the answer skips the re-read of the batch it was asked about.
+Answer(r) == /\ pending[r] # None
+             /\ (Mutation = "NoStamp" \/ pending[r].batch = current)
+             /\ Apply(r)
+```
+
+Don't: a mutation that writes the violation itself.
+
+```tla
+\* "AnswerTwice": proves OneAnswer can see two answers, not that anything prevents them.
+Answer(r) == /\ pending[r] # None
+             /\ answers' = IF Mutation = "AnswerTwice" THEN answers + 2 ELSE answers + 1
+```
+
+Such a config may stay as an illustration, labelled as one.
+
 ## Trace export
 
 Do: an action variable that the fingerprint leaves out.

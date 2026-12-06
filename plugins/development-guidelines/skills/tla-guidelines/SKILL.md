@@ -1,41 +1,70 @@
 ---
 name: tla-guidelines
-description: TLA+ and TLC rules for modelling real code, Go services in particular - model-first defects, concurrency and lifecycle, deadlock and liveness, TLC performance and safe runs, verification discipline, and trace export and corpus replay. Use before writing, extending, optimising or reviewing any .tla spec or .cfg file, together with core-guidelines.
+description: TLA+ and TLC rules for modelling real code, Go services in particular - the model-first loop for greenfield, refactoring and defects, catching up unmodelled code with a coverage matrix and fidelity levels, concurrency and lifecycle, deadlock and liveness, TLC performance and sound state-space reductions, safe runs, verification discipline, telling a model bug from a code bug, and trace export and corpus replay. Use before writing, extending, optimising or reviewing any .tla spec or .cfg file, together with core-guidelines.
 ---
 
 # TLA+ guidelines
 
-TLA+ applications of `core-guidelines`, plus rules that exist only for specifications. Every rule has a Do and Don't example in [references/examples.md](references/examples.md); read the section that matches the work in hand. Examples model Go; the same shapes apply to any language with threads and channels.
+TLA+ applications of `core-guidelines`, plus rules that exist only for specifications. The spec-writing rules have Do and Don't examples in [references/examples.md](references/examples.md); the workflow rules (coverage, triage, reductions, corpus) have their detail and worked tables in their own reference files, linked from each section. Read the section that matches the work in hand. Examples model Go; the same shapes apply to any language with threads and channels.
 
 The sections cover:
 
-- the model-first defect workflow: `Bug` and `Fixed` configs before any code or test;
-- traceability: pinned commits, per-action line references, drift tables;
+- the model-first workflow, for new designs, refactors and defects: reshape, fails, passes, mutation, before any code or test;
+- traceability: pinned commits, per-action line references, the DRIFT log;
+- coverage and fidelity: inventory of unmodelled code, the coverage matrix, five fidelity levels, row audits;
 - concurrency, not just state: goroutines, channels (capacity, blocking, close, `select` with `default`), mutexes, wait groups, handles and `Close`, timers and context cancellation;
 - deadlock and liveness checked without masks, with deliberate fairness, and bounded queues;
 - composition through refinement and interface specs;
 - TLC performance: workers, small configs, symmetry soundness, split safety and liveness configs, atomicity, construct-don't-filter, justified views;
-- running TLC safely: heap caps, one run at a time, separate temp directories;
+- reductions: order, canonical form, symmetry, `VIEW` and atomicity that cut states, when each is sound, and how to prove nothing was lost;
+- running TLC safely: heap caps, bounded concurrent runs, separate temp directories;
 - verification discipline: every Bug config fails on its named property, every invariant has a mutation, no vacuous passes, verdicts unchanged after optimisation;
-- trace export and corpus replay: an action variable under `VIEW`, projected corpora, settled steps, replay verdicts and rulings.
+- a violation, or a suspicious pass: model bug, code bug or design gap;
+- trace export and corpus replay: an action variable under `VIEW`, projected corpora, settled steps, determinism, replay verdicts and rulings.
 
 A model earns its keep by finding the interleaving a human would not. Everything below serves that: model what can actually interleave, check it without hiding results, keep it fast enough to run, and keep it honest about which code it describes.
 
 ## Model-first workflow ([examples](references/examples.md#model-first))
 
+Model first is the default for stateful code: a new design, a refactor and a defect all start in the spec. The loop that keeps model and code in step, the gate a model passes before code starts, and who updates what are in core [model-driven development](../core-guidelines/references/model-driven.md); this section is its TLA+ form.
+
+- **Every design change takes four steps in the spec before any code or test is touched:**
+    1. **reshape**: the new design goes in behind a constant, and the old shape stays selectable as a control;
+    2. **fails**: a `*Bug.cfg` shows the property the change is for failing, on the old shape or on the code as it is;
+    3. **passes**: the target config passes, deadlock check on, with a probe showing each new action is reached;
+    4. **mutation**: each new guard, removed, fails the property that names it.
 - A suspected defect in stateful code (interleaving, ordering, lifecycle, locks, exclusion, a state machine) is reproduced in the model before any test or fix is written: a `<Name>Bug` config that models the code as it is and fails, and a `<Name>Fixed` config that models the proposed fix and passes.
+- A refactor that changes no behaviour still reshapes the model first: the new shape passes, every Bug config keeps its verdict, and the reachable states are shown equal ([reductions](references/reductions.md#measuring)). A design flaw found here costs a spec edit, not a code revert.
 - Pure code, a computation with no state over time, is not modelled: it goes straight to a failing test (core [Model first](../core-guidelines/SKILL.md#model-first)).
-- Then a test in the real code that fails for the same reason, then the fix. The model tells you what the test must reproduce.
+- Then a test in the real code that fails for the same reason, then the code. The model tells you what the test must reproduce.
 - Stress loops and reruns confirm what the model found; they never replace it. A flake that does not reproduce in isolation is a cue to model, not to rerun.
-- Every review finding on the fix goes back into the model (a new Bug config the finding fails), so the model never trails the code.
+- Every review change goes back into the model, behaviour changes and findings alike: a finding becomes a new Bug config that fails on it, so the model never trails the code. A change that cannot affect the model gets one line in the spec's README saying why.
 - Model the test harness too when the defect is in a test: what the test waits for, and what that wait actually guarantees. "The gate is free" can mean started *or* rolled back.
+- A config ending in `Bug` is one of three kinds, and its header says which: the code as it is, a mutation, or a reachability probe. Each carries a `\* EXPECT: <Property>` line that the runner enforces.
+- Keep one as-is config with every switch at the code's present value. Configs that each isolate one defect with the other fixes on never show what the code does today.
 
 ## Traceability ([examples](references/examples.md#traceability))
 
 - A spec names the code commit it models and, for every action, the file and line it stands for.
-- Where the model deliberately differs from the code or from a reference implementation, record it in a drift table: what the code does, what the model does, why, and which config shows it.
-- Keep the code's `README.md` state and sequence diagrams consistent with the model: diagram states and transitions use the model's names for states and actions.
+- Every difference between model and code is an entry in the DRIFT log ([format](references/coverage.md#the-drift-log)): what the code does, what the model does, why, and which config shows it. An entry is a **model-only choice** (deliberate, argued, permanent) or **drift** (open until one side changes); the log says which.
+- Keep the code's `README.md` state and sequence diagrams consistent with the model: diagram states and transitions use the model's names for states and actions, or the name map is in the diagram.
 - Re-check a model against the code it claims to model whenever that code moves; a model of an older commit hides the goroutines added since.
+- Don't model names; model behaviour. An action named for a code method proves nothing: the guard, the state change, the refusal and each port outcome must match the code, read side by side.
+
+## Coverage and fidelity ([details](references/coverage.md))
+
+"Has a model" is not "is covered". Coverage is tracked per code input and effect, in a matrix a script checks.
+
+- **Catching up code that started without a model:** inventory its inputs, effects, locks (by acquisition, and every release between two steps of one decision), goroutines, channels and lifecycle before writing a spec ([inventory](references/coverage.md#inventory)).
+- **Model by risk, in this order:** a lock released between the steps of one decision; `Close` and shutdown; fault accounting that decides recovery; handle lifecycle; wakes; then the rest. Pure arithmetic goes to property tests, not the model ([priority](references/coverage.md#priority)).
+- **One matrix row per code input, return or effect**, naming the spec action and its line span, the configs that exercise it, its fidelity, and who verified it against which code and model revisions ([matrix](references/coverage.md#the-coverage-matrix)).
+- **Fidelity is one of five:** exact, renamed, abstracted, drifted, unmodelled. Abstracted counts only when it meets a stated bar; drifted never counts as covered ([fidelity](references/coverage.md#fidelity)).
+- A row is **covered** when its action is modelled and read, fires in a passing config, has a Bug or mutation config with teeth, and is replay-checked where a corpus exists.
+- A row asserted from a spec's README or header, its action body unread, is flagged **unverified** and counted apart. It is a mapping claim nobody has checked.
+- Audit a row by reading the action body against the code at the pinned revision: guard, state change, refusal, port outcomes, and what can step in between ([audit](references/coverage.md#auditing-a-row)).
+- The summary is generated from the rows, never typed. A mechanical check diffs the code's input and effect types against the rows and fails on a type with no row, a row naming a type that is gone, or a stale summary; a missing code checkout reports skipped, not passed ([check](references/coverage.md#the-mechanical-check)).
+- Code the matrix has no row for is still classified, function by function: modelled (an invariant names it), checked against reference vectors, a documented caller contract, or a gap. Report the gaps.
+- Re-audit the affected rows when either side changes: the code revision moves past a commit touching a modelled file, or a cited action is edited.
 
 ## Concurrency, not just state ([examples](references/examples.md#goroutines))
 
@@ -78,21 +107,37 @@ State count dominates run time: shrinking the state space usually buys 10x, spee
     - no `CHOOSE` over the set or anything derived from it;
     - nothing orders or compares the elements, and no element is named in `Init` or `Next`;
     - the config checks no liveness property (TLC's liveness checking is unsound under symmetry).
-- Choose atomicity deliberately: fine-grained steps only where goroutines interleave on shared state; coarse elsewhere. Too coarse hides bugs; too fine explodes the state space.
+- Choose atomicity deliberately: fine-grained steps only where goroutines interleave on shared state; coarse elsewhere. Too coarse hides bugs; too fine explodes the state space. Two code steps fold into one action only if no other process can step between them in the code (one lock held throughout); never across a lock release.
 - Remove processes that only load initial state; enumerate the initial states instead.
-- Use a deterministic choice (`CHOOSE`) only where the code's choice is genuinely arbitrary; nondeterminism the code does not have only adds states.
+- Model the order the code has, no more and no less. Nondeterminism the code does not have (a free pick where the code is first-in-first-out or sorted) adds states and traces no code can follow; an order the code does not guarantee hides every bug of the other orders. A deterministic choice (`CHOOSE`) replaces a nondeterministic one only where the code is deterministic there or the choice cannot change a checked outcome ([reductions](references/reductions.md)).
 - Use bags, not sequences, when order does not matter.
+- A ghost or history variable multiplies the state count by every value it takes. Keep it a flag rather than a counter, keep only what a property reads, and drop it per config with a `VIEW` where that config's properties do not read it.
+- One feature per config: a config's subject is one switch, with the steps it does not read made atomic. Combining features multiplies their state spaces and blurs which one a verdict is about. Set a state budget per config (one for iteration, one for the full run), and put new behaviour in a side spec rather than a spec already over budget.
 - Construct the set you need; don't generate a large set and filter it ([examples](references/examples.md#construct-dont-filter)).
 - A `VIEW` or state constraint that drops states can hide bugs. Use one only when the dropped part is provably irrelevant, and say why in the cfg ([examples](references/examples.md#views)).
 - Profile before tuning: TLC's profiler shows which actions and expressions cost the most.
 - After any optimisation, every verdict is unchanged ([examples](references/examples.md#verdicts)).
 
-## Trace export and corpus replay ([examples](references/examples.md#trace-export))
+### Reductions ([details](references/reductions.md))
 
-A model's traces, replayed against the code's machines, catch drift in both directions.
+Queue order, sort order, canonical form, symmetry, `VIEW` and atomicity grouping all cut states by asserting something about the code.
+
+- A reduction is sound only when the code really guarantees what it assumes, the guarantee is cited by file and line, and an assertion or test in the code pins it, so that code which loses the guarantee fails there instead of leaving the model silently wrong.
+- It hides bugs when the order is only usual (a scheduler, map iteration, arrival across connections, timers), when the bug is the reordering itself, or when the canonical form is read by an action.
+- Keep a control config at small constants with the reduction off, checking the same properties.
+- Measure before and after: distinct states, depth and every verdict. **A drop in distinct states needs a proof that no behaviour was lost**: the same reachable set under a `VIEW` projecting both specs onto the shared variables, with the new features off, plus an ablation that puts each reduction back alone and accounts for its share ([measuring](references/reductions.md#measuring)).
+
+## Trace export and corpus replay ([examples](references/examples.md#trace-export), [details](references/corpus.md))
+
+A model's traces, replayed against the code's machines, are a test corpus for the package and catch drift in both directions.
 
 - Before exporting traces, add an action variable recording which action took each step, and exclude it from the fingerprint with `VIEW` so it adds no states.
+- Export two kinds: random behaviours of each passing config (a recorded seed, count and depth) and the counterexample of each Bug config, with the violated property and the failing step marked.
+- Every trace file is stamped with its spec, config and a hash of the spec's modules. A replay or check fails on a stamp that does not match the model revision the corpus claims, so a stale corpus cannot pass.
 - Replay a projected corpus: the action plus the compared variables only, small enough to commit, generated by a script and never edited by hand ([examples](references/examples.md#corpus-replay)).
+- Map every trace input to one code call and every compared variable to one view field, in a table beside the corpus. A replay that meets an input it has no mapping for fails; it never skips.
+- Export and replay are deterministic: fixed seeds, sorted keys and sets, no timestamps or paths, so regenerating an unchanged spec yields identical bytes, and the replay uses no clock and no goroutines.
+- Regenerate the corpus in the same change as the spec edit that alters it, and copy the projection to the code repository with the model commit it came from.
 - Where the model grants in a later step than the code, export a `settled` flag and compare only settled steps. Where the code decides in one step, fold the model's steps into one rather than bend the comparison.
 - The replay sees only the inputs of the component it drives. Other steps (shell, effect performance, environment, init) are skipped and listed. Keep a reviewed table of the expected first divergence of each counterexample; one that violates a skipped step's property is not expected to diverge.
 - Traces of configs that model a superseded rule are classified by config, not replayed by bending the code to them.
@@ -100,12 +145,13 @@ A model's traces, replayed against the code's machines, catch drift in both dire
 - Every replay exception gets a ruling: the model learns the code, the code is fixed as its own change, or the defect is kept and pinned. Never a silent skip list.
 - A model observable must be observable in the code. A model that decides by information the implementation cannot have (an ID order where the code sees only send order) produces traces no code can follow.
 - After regenerating a corpus, check that the key actions are still covered, and raise the simulation count if not ([examples](references/examples.md#coverage)).
-- Go: a helper library for replaying a corpus against Go machines is planned. Until it lands, this skill sets no rules for the replay harness itself.
+- Go: a helper library for replaying a corpus against Go machines is planned. Until it lands, this skill sets no rules for the replay harness beyond those above.
 
 ## Running TLC safely ([examples](references/examples.md#running-tlc))
 
-- Cap the heap (`-Xmx`, or `JAVA_TOOL_OPTIONS=-Xmx6g`). The JVM defaults to a quarter of RAM; two uncapped TLC runs plus a test suite will exhaust a workstation.
-- Run one TLC process at a time on a shared machine; serialise with a lock file when several agents or scripts run checks.
+- Cap the heap and the direct memory in the repository's TLC wrapper (`-Xmx6g -XX:MaxDirectMemorySize=2g`), not per invocation, so no run can forget it. The JVM defaults to a quarter of RAM; two uncapped TLC runs plus a test suite will exhaust a workstation.
+- Bound concurrent TLC runs machine-wide: one at a time, or a fixed number of slots that start a run only while enough memory is free. The lock or slot file lives at a machine-wide path; a lock in one session's scratch directory serialises nothing against another session.
+- Give the worker count explicitly and divide the cores among the instances running: `auto` for a sole instance, a fixed share otherwise. One worker is never the intent; it is the command-line default.
 - Never run `make -j` over TLC targets.
 - Check one spec directory at a time while working; the full suite is for merges.
 - TLC instances that run at the same time each get their own temp and metadata directories; a shared one shows up as a parse failure at end of file that passes on rerun.
@@ -113,11 +159,30 @@ A model's traces, replayed against the code's machines, catch drift in both dire
 
 ## Verification discipline ([examples](references/examples.md#verdicts))
 
-- A Bug config passes review only if it fails on the property it names. "It failed" is not enough; check which invariant or property TLC reported.
+- A Bug config passes review only if it fails on the property it names. "It failed" is not enough; check which invariant or property TLC reported. The config names it on an `EXPECT` line, and the runner reports a failure on any other property, or a parse or evaluation error, as wrong ([examples](references/examples.md#expect)).
 - Give every invariant teeth: a mutation config (the fix removed, a guard dropped) that the invariant catches, and a matching mutation in the code that a test catches.
-- Check that a passing config is not vacuous: an invariant over a state the config never reaches passes for nothing ([examples](references/examples.md#coverage)).
+- **A mutation removes a guard; it never builds the bug.** A mutation that itself writes the bad value (emits the duplicate answer, sets the forbidden flag) shows that the property can read the violation, not that the design prevents it. Say which kind each mutation is ([examples](references/examples.md#mutations)).
+- A property that holds by construction, because the guard, the precondition or the assignment *is* the property, proves nothing in the passing config. Its only evidence is its Bug and mutation configs; the README says so.
+- Check that a passing config is not vacuous: an invariant over a state the config never reaches passes for nothing. Each action and each branch a property depends on has a probe, a `*ProbeBug.cfg` whose "never reached" invariant must fail ([examples](references/examples.md#coverage)).
+- Every guard that discards an input (a stale generation, a closed flag) has a probe that a wanted input still acts under it, and a property saying what follows the discarded one. A guard that drops every answer passes every safety invariant.
 - A property's name is not its coverage. Before relying on one, mutate the model so the named thing happens and see the property fail.
+- Narrow a property's English to what it reads. "Asks nothing of the node after Close" over a variable only one input writes is "no ladder input acts after Close"; either widen what is recorded or narrow the sentence.
+- Safety alone is not a design. Wherever the code exists to make something happen (a retry, a recovery ladder, a wake), a liveness property says it eventually does, with its own Bug config.
 - A config whose verdict is unchanged is evidence about the model, not the code. Say which code revision a config describes, and re-read the code before citing it as current.
 - A config's expected outcome is in its name (`*Bug.cfg` fails, everything else passes), and the runner reports "as expected" or "wrong", not raw pass/fail.
-- Record states and time per config before and after any change to a spec; an unexplained drop in distinct states is a lost behaviour until shown otherwise.
-- Classify every function of the modelled code: modelled (an invariant names it), checked against reference vectors, a documented caller contract, or a gap. Report the gaps; don't let "has a model" stand for "is covered".
+- Record states and time per config before and after any change to a spec; an unexplained drop in distinct states is a lost behaviour until an ablation or a `VIEW` comparison shows otherwise ([measuring](references/reductions.md#measuring)).
+- A model one person wrote and nobody else read is unverified. Before code is built on a high-risk spec, a reviewer who did not write it reads the port mappings against the code, and says which traces and configs they did not read.
+
+## A violation, or a suspicious pass ([details](references/triage.md))
+
+When TLC reports a violation, the model, the code or the design is wrong, and the trace does not say which.
+
+1. Read the whole trace, not only the violated property's name.
+2. Find every step of the counterexample in the code, citing file and line. A step with no code counterpart is a model bug.
+3. Check the model's port mapping and error mapping against each return of the real port, the non-error "busy" and "not current" results included.
+4. Reproduce it as a failing test in the code, forcing the trace's interleaving through injected ports and the fake clock.
+5. Classify: **model bug** (fix the spec, log it, rerun every config), **code bug** (the test, then the fix as its own change; the Bug config stays), or **design gap** (both are faithful to a design that is wrong or silent; it goes to the design's owner as a ruling, with both shapes behind a switch).
+
+A test that passes does not make it a model bug: name the step the test could not force first.
+
+A pass can be wrong too. Before trusting one, rule out a vacuous pass, a missing interleaving, a guard that drops what the property needed, a port mapping the code contradicts, and a fix that holds by construction ([checklist](references/triage.md#a-pass-that-is-wrong)).
