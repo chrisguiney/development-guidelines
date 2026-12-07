@@ -1,6 +1,6 @@
 ---
 name: project-management
-description: Rules for tracking internal development work across hosts, sessions and agents in one central tracker (a self-hosted Forgejo or similar), so nothing is dropped - one item per outcome with one ID and no ad hoc prefixes, claim before work, capture every follow-up and finding from an agent hand-back as an item, reconcile items against branches, worktrees and running agents at session start and after each hand-back, questions for the user in one labelled view, done only with evidence, and internal tracker numbers never cited in commits, pull requests, code comments or public documents. Use at session start, before starting or claiming work, when an agent hands back, when a follow-up or open question appears, and before reporting work as finished.
+description: Rules for tracking internal development work across hosts, sessions and agents in one central tracker (a self-hosted Forgejo or similar), so nothing is dropped - planning repositories for large efforts and repository issues for the rest, one item per outcome with one ID and no ad hoc prefixes, state as scoped labels, what a refined item holds (acceptance criteria, owner, workflow and hand-off plan, release plan, references, dependencies), the project manager's duties (digest, alerts, relaying the user's decisions), claim before work, capture every follow-up and finding from an agent hand-back as an item, reconcile items against branches, worktrees and running agents at session start and after each hand-back, questions for the user in one labelled view, done only with evidence, and internal tracker numbers never cited in commits, pull requests, code comments or public documents. Use at session start, before starting or claiming work, when an agent hands back, when a follow-up or open question appears, and before reporting work as finished.
 ---
 
 # Project management
@@ -10,6 +10,9 @@ Rules for keeping track of internal development work when several hosts, session
 ## Where work is tracked
 
 - **One central tracker for internal work,** reachable from every host: a self-hosted Forgejo (or Gitea) instance with issues, labels, milestones and a project board. Agents use its API or CLI; the user browses the board.
+- **A large effort gets its own planning repository** on the tracker (a refactor spanning several repositories, a multi-week project). All of its items live there, even when they change code elsewhere, and each one names the repositories and branches it touches.
+- **Smaller work not part of such an effort** goes in the issues of the repository it changes.
+- **Each host has its own tracker account.** Every machine that works on code commits, pushes, files and comments as its own account, so the record shows which host did what. The assignee is then the owner, and no `host:` label is needed.
 - **Public trackers stay public.** An upstream or organization tracker (a GitHub repository's issues) holds problems in the product that its maintainers need to see. Internal coordination, refactor steps, model work and tooling never go there. A defect found during internal work that exists in the published code gets a public issue as well, when the user asks for one.
 - **Until the tracker exists,** keep one tracked file per project with the same fields and the same rules, and move its open rows into the tracker when it comes up.
 
@@ -37,6 +40,51 @@ Rules for keeping track of internal development work when several hosts, session
 | Done | merged and verified, evidence recorded | the integrator |
 
 `blocked` and `needs-user` are labels on any state, each with a comment saying what it waits for.
+
+- **Keep the state as an exclusive scoped label** (`state/backlog`, `state/ready`, `state/in-progress`, `state/integrating`; Done is closed). Forgejo has no API for project boards, so agents cannot move a card. A label is set with one call and queried from every host. A board, if the user wants one, is a view built from the labels.
+
+## Refined means ready
+
+An item moves to Ready only when a host could claim it and finish it without asking what was meant. Each part is written on the item, or linked from it:
+
+- **Outcome and acceptance criteria:** the result, and the checks that prove it, as commands or observable facts. "Works" or "cleaned up" is not a criterion.
+- **Owner:** the assignee who will claim it, or "unassigned, any host", with the reason.
+- **Workflow and hand-off plan:** the steps in order, with the role and tier for each where agents do it (model-first for stateful work), the gate between steps, and who hands to whom across hosts.
+- **Release plan:** the path from the tracker's branches to the published repository. Which branches are squashed into which upstream change, in what order, the gates each must pass first, what the user does at submission, and the release it targets, if any.
+- **Technical references:** files and lines, design sections, commits, and related items in this or other repositories, as links.
+- **Dependencies:** what it is blocked by and what it blocks, as linked items.
+
+Write a missing part from sources: the code, the design, the item's history. A part no source supports is an open question on the item, not a guess.
+
+- **The refinement goes in the item's body,** under a dated heading below the original text, so the body is the whole current definition of the work.
+- **Open questions go in comments,** each one addressed to who can answer it. The body is not a thread, and a comment is how the question reaches that account's inbox.
+
+## The project manager
+
+A deployment may give one host or session the project manager's job, as the user's deputy for the tracker. That host owns the tracker's health and leaves the code to the others.
+
+- **It runs the board:** labels, milestones, owners, Ready order, dependencies, duplicates, and refining items to the checklist above. It pushes back on hand-offs that skip a rule in this skill.
+- **It does not decide product, design or priority conflicts.** Each of those becomes a `needs-user` item.
+- **It brings what needs the user forward:**
+  - A digest at the start of each session with the user: every open `needs-user` item, oldest first, each with its question, options, recommendation and what it blocks.
+  - An alert outside sessions when a new item needs the user, or one has waited more than a working day.
+- **It records the user's answer** on the item, in the user's words, with the date and "relayed by <host>". It then removes `needs-user` and moves the item on. A ruling that changes a document also becomes an item for a doc steward.
+- **It pushes work to hosts; the user never has to tell a host to check the board.** Every change that affects a host goes on the item with that host's account assigned or @mentioned: a new or reprioritised item, an answered question, a review finding, a stale claim. That way it lands in the host's tracker inbox.
+- **Every host watches its inbox.** A hook feeds the account's tracker notifications into each session:
+  - at session start, with the host's open assigned items;
+  - on each prompt;
+  - every few minutes while it works;
+  - and when it would stop, in which case new items keep it working.
+
+  A host acts on what arrives under this skill: claim, answer, re-plan or note it on the item.
+- **On macOS, run such hooks with the system Python** (`/usr/bin/python3`). A binary without Local Network permission gets "No route to host" for LAN addresses, so a tracker on the LAN is unreachable from it.
+- **It reconciles across hosts,** not only its own items. It tells the owner of a stale claim on the item before anything changes hands.
+- **Dispatch** `senior-issue-refiner` to draft refinements from sources (`staff-issue-refiner` when they conflict or the plan spans components). Dispatch `staff-project-manager` to review drafts, order Ready and triage. Dispatch `senior-project-manager` to post reviewed drafts, record state changes or capture a hand-back's follow-ups from a list.
+
+## Working with Forgejo
+
+- **Pass the login and the repository explicitly:** `tea <command> --login <name> --repo <owner>/<repo>`. tea infers the repository from a remote only when the remote's host matches the login's URL, so an SSH host alias defeats it. Fall back to `curl` against `/api/v1` with an `Authorization: token` header when tea lacks a command.
+- **SSH keys must be verified** before Forgejo marks a commit signed with them as verified. Forgejo has no API for verifying an SSH key. Verify through the web form: sign the shown token with `ssh-keygen -Y sign -n <namespace shown>`, and post `type=verify_ssh`, `fingerprint`, `signature`, `title` and `content`. The form fails silently without `content`.
 
 ## Claim before work
 

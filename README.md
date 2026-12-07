@@ -10,7 +10,7 @@ A Claude Code plugin with coding guidelines that Claude loads when writing, refa
 | `shell-guidelines` | shell commands run by an agent, and shell scripts | one command per call, quoting, zsh versus bash, exit status, background runs, macOS versus GNU tools, file edits, git and gh, guards, scratch cleanup, agent commands versus scripts; examples in `references/examples.md` |
 | `tla-guidelines` | TLA+ specs and TLC configs | modelling real code (goroutines, channels, locks), the model-first workflow, trace export and corpus replay, TLC performance and safe runs; examples in `references/examples.md`; coverage matrix and fidelity, reductions, trace corpus and violation triage in `references/` |
 | `agent-dispatch` | dispatching subagents | choosing role and tier, escalation triggers, cost rules, orchestrator duties, model-first sequencing; the brief template and tier-fit measures in `references/` |
-| `project-management` | session start, claiming work, agent hand-backs, reporting work finished | one central tracker for internal work, one ID per item and no ad hoc prefixes, claim before work, capture every follow-up, reconcile items against branches and agents, `needs-user` questions, done with evidence, internal numbers never in public artifacts |
+| `project-management` | session start, claiming work, agent hand-backs, reporting work finished | one central tracker for internal work, planning repositories for large efforts, one ID per item and no ad hoc prefixes, state labels, the ready checklist, the project manager's duties, claim before work, capture every follow-up, reconcile items against branches and agents, `needs-user` questions, done with evidence, internal numbers never in public artifacts |
 
 ## Agents
 
@@ -37,6 +37,8 @@ Role subagents in four tiers, named `<tier>-<role>`, with a `<tier>-<lang>-<role
 | `doc-steward` | propagates decided rulings into documents | senior, junior |
 | `mechanical-mover` | moves, renames and format passes with an empty semantic diff | senior, junior |
 | `release-engineer` | rewrites agent-authored integration work to the user's identity, scans out internal forge details, signs with the user's key and pushes the release branch | senior |
+| `issue-refiner` | drafts refinements of tracker items from sources; read-only | staff, senior |
+| `project-manager` | reviews and posts refinements, records state, orders the queue; never edits code or documents | staff, senior |
 
 Code roles (`defect-fixer`, `refactorer`, `replay-engineer`, `code-reviewer`, `integrator`, `mechanical-mover`) have language variants that preload the language skill and add its rules:
 
