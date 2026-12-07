@@ -13,7 +13,7 @@ A Claude Code plugin with coding guidelines that Claude loads when writing, refa
 
 ## Agents
 
-Role subagents in four tiers, named `<tier>-<role>`. The tier sets the model and the judgment the agent is trusted with; dispatch the lowest tier that can verify its own result ([`agent-dispatch`](plugins/development-guidelines/skills/agent-dispatch/SKILL.md)).
+Role subagents in four tiers, named `<tier>-<role>`, with a `<tier>-<lang>-<role>` variant of each code role per language. Every agent preloads its guideline skills through the `skills` frontmatter field. The tier sets the model and the judgment the agent is trusted with; dispatch the lowest tier that can verify its own result ([`agent-dispatch`](plugins/development-guidelines/skills/agent-dispatch/SKILL.md)).
 
 | Tier | Model | Trusted with |
 | --- | --- | --- |
@@ -36,7 +36,16 @@ Role subagents in four tiers, named `<tier>-<role>`. The tier sets the model and
 | `doc-steward` | propagates decided rulings into documents | senior, junior |
 | `mechanical-mover` | moves, renames and format passes with an empty semantic diff | senior, junior |
 
-The agent files are generated. Edit `agents-src/` (one file per role, one per tier, and the text all agents share), then run:
+Code roles (`defect-fixer`, `refactorer`, `replay-engineer`, `code-reviewer`, `integrator`, `mechanical-mover`) have language variants that preload the language skill and add its rules:
+
+| Language | Skill | Variants of |
+| --- | --- | --- |
+| `go` | `go-guidelines` | all six code roles, such as `senior-go-defect-fixer` |
+| `sql` | `sql-guidelines` | `defect-fixer`, `refactorer`, `code-reviewer`, such as `staff-sql-code-reviewer` |
+
+The unsuffixed code roles stay for repositories in other languages; they preload only `core-guidelines` and `shell-guidelines`. The model roles are TLA+ only and have no variants.
+
+The agent files are generated. Edit `agents-src/` (one file per role, one per tier, one per language, and the text all agents share), then run:
 
 ```sh
 scripts/generate_agents.py          # write plugins/development-guidelines/agents/
@@ -64,10 +73,12 @@ agents-src/
   shared.md                                     (text every agent carries)
   roles/<role>.md                               (one per role, with a section per tier)
   tiers/<tier>.md                               (one per tier)
+  languages/<lang>.md                           (Do, Do not and refocusing text of one language)
 scripts/generate_agents.py                      (writes agents/; --check fails on drift)
 plugins/development-guidelines/
   .claude-plugin/plugin.json
   agents/<tier>-<role>.md                       (generated)
+  agents/<tier>-<lang>-<role>.md                (generated language variants)
   skills/
     agent-dispatch/SKILL.md
     agent-dispatch/references/{brief,measuring}.md
@@ -91,11 +102,12 @@ plugins/development-guidelines/
 1. Create `skills/<language>-guidelines/SKILL.md` with a `description` naming the language, its file extensions and the topics it covers.
 2. State how each core rule applies in that language, plus rules that exist only there. Keep `SKILL.md` to rules; put every Do and Don't pair in `references/examples.md`, one section per rule, and link to it. Once that file passes about 600 lines, split it into topic files under `references/examples/` and keep `examples.md` as their index.
 3. Add the skill to the table above and bump `version` in `plugin.json`.
+4. To give agents a variant in that language, add one entry to `LANGUAGES` in `scripts/generate_agents.py` (title, skill, roles) and write `agents-src/languages/<lang>.md` with `do`, `do-not` and `refocus` sections. Then follow the steps below for the dispatch guide.
 
 ## Adding a role or tier
 
-1. Add or edit `agents-src/roles/<role>.md`: list its tiers in the frontmatter and give each a section with a `description`, a `scope` and its escalation rows.
-2. Run `scripts/generate_agents.py`, then add the new agents to the decision table in `agent-dispatch`; `--check` fails until every agent is named there.
+1. Add or edit `agents-src/roles/<role>.md`: list its tiers in the frontmatter and give each a section with a `description`, a `scope` and its escalation rows. Name extra preloaded skills in `preload:` and on-demand loads in `also:`. For a code role, add it to the languages it applies to in `LANGUAGES`.
+2. Run `scripts/generate_agents.py`, then add the new language-neutral agents to the decision table in `agent-dispatch` and, for a new language, its row in the languages table; `--check` fails until every neutral agent is named, a `-<lang>-` variant is mentioned, and every agent name the guide mentions exists. It also fails on a preloaded skill that does not exist.
 3. Add the role to the table above and bump `version` in `plugin.json`.
 
 ## License
