@@ -36,6 +36,7 @@ Role subagents in four tiers, named `<tier>-<role>`, with a `<tier>-<lang>-<role
 | `surveyor` | read-only research returning facts with file and line | senior, junior |
 | `doc-steward` | propagates decided rulings into documents | senior, junior |
 | `mechanical-mover` | moves, renames and format passes with an empty semantic diff | senior, junior |
+| `release-engineer` | rewrites agent-authored integration work to the user's identity, scans out internal forge details, signs with the user's key and pushes the release branch | senior |
 
 Code roles (`defect-fixer`, `refactorer`, `replay-engineer`, `code-reviewer`, `integrator`, `mechanical-mover`) have language variants that preload the language skill and add its rules:
 

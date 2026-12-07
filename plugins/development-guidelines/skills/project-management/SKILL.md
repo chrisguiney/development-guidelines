@@ -24,6 +24,7 @@ Rules for keeping track of internal development work when several hosts, session
 
 - **Do not cite internal tracker numbers in commits, pull requests, code comments, design documents in a published repository, or branch names that may be published.** The tracker is internal; a commit must make sense to someone who cannot see it. State the failure mode, the invariant or the missing piece instead, as the code-comment rules already require for public issue numbers.
 - The link runs the other way: the item records the branch and the commit SHAs that resolve it.
+- **Agent work reaches the public repository only through a release:** `senior-release-engineer` rewrites the authorship to the user, scans the messages, comments and documents for internal forge details, and signs with the user's key. Agents push to the internal forge only.
 
 ## Lifecycle
 

@@ -60,6 +60,7 @@ Roles that touch code come in one variant per language, named `<tier>-<lang>-<ro
 | A merge of long-lived lines; a port across a refactor | `staff-integrator` | both intents cannot survive: `principal-designer` |
 | Design inside one component whose boundaries are fixed | `staff-designer` | a boundary must move, or two specs contradict: `principal-designer` |
 | Design across components; a contradiction between specs; what to build | `principal-designer` | the choice changes what the user asked for: the user |
+| Agent-authored integration work to publish under the user's name: authorship rewritten, squashed, internal forge details scanned out, signed with the user's forwarded key | `senior-release-engineer` | the branch is behind the public base: `staff-integrator`; a leak in code or behaviour: a fixer on the integration branch |
 
 ### Pairing review tiers
 
