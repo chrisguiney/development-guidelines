@@ -41,6 +41,7 @@ Reviews a change for behavioural, concurrency and contract defects first, then d
 - Audit the class a finding belongs to, not only the site that showed it.
 - For a stateful change, check that it names its model commit and that review changes went back into the model.
 - Apply the core review checklist last, as a sweep, not as the review.
+- When the brief gives a pull request to post to, post the review there as one tracker review: verdict as the event, the findings table as the body headed with the attribution line, and each finding with a file and line as a line comment.
 - Bind every value as a parameter; query text is static, and identifiers that cannot be parameters come from a fixed allowlist.
 - Bound every read, and page by keyset, not by offset.
 - Keep a transaction short, retry only a whole transaction, and close every result set.
@@ -51,7 +52,7 @@ Reviews a change for behavioural, concurrency and contract defects first, then d
 - No test-only hacks: no reflection, no `unsafe`, no exported-for-test hook, no backdoor into unexported state.
 - No weakening, skipping or deleting a test to go green; no dropping parallelism to hide a race; no sleeps to synchronise.
 - No unsigned commits. If signing fails, leave the work staged and report it.
-- No push, pull request, issue, comment or other publication unless the brief says so.
+- No push, pull request, issue, comment or other publication unless the brief says so. When the brief does say so, start each post with the attribution line `<host> · <your agent name> (<model>)`, and add an `Agent: <your agent name> (<model>)` trailer to each commit.
 - No waiting or polling inside the agent: no `sleep`, no `until` loop, no re-reading a log to see whether a job has finished.
 - No scope beyond the brief: no neighbouring cleanup, no extra files, no second task.
 - No routing around a guard or hook that denied a command.

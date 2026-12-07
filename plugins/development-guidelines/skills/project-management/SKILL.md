@@ -1,6 +1,6 @@
 ---
 name: project-management
-description: Rules for tracking internal development work across hosts, sessions and agents in one central tracker (a self-hosted Forgejo or similar), so nothing is dropped - planning repositories for large efforts and repository issues for the rest, one item per outcome with one ID and no ad hoc prefixes, state as scoped labels, what a refined item holds (goal, intent, where the changes land, acceptance criteria, owner, workflow and hand-off plan, release plan, references, dependencies as tracker links), details in item bodies rather than planning files, branch, time tracking and branch deletion after merge or publish, the project manager's duties (digest, alerts, relaying the user's decisions), claim before work, capture every follow-up and finding from an agent hand-back as an item, reconcile items against branches, worktrees and running agents at session start and after each hand-back, questions for the user in one labelled view, done only with evidence, and internal tracker numbers never cited in commits, pull requests, code comments or public documents. Use at session start, before starting or claiming work, when an agent hands back, when a follow-up or open question appears, and before reporting work as finished.
+description: Rules for tracking internal development work across hosts, sessions and agents in one central tracker (a self-hosted Forgejo or similar), so nothing is dropped - planning repositories for large efforts and repository issues for the rest, one item per outcome with one ID and no ad hoc prefixes, state as scoped labels, what a refined item holds (goal, intent, where the changes land, acceptance criteria, owner, workflow and hand-off plan, release plan, references, dependencies as tracker links), details in item bodies rather than planning files, branch, time tracking, branch deletion after merge or publish, pull requests for review with reviews posted on them, per-agent attribution on every post, the project manager's duties (digest, alerts, relaying the user's decisions), claim before work, capture every follow-up and finding from an agent hand-back as an item, reconcile items against branches, worktrees and running agents at session start and after each hand-back, questions for the user in one labelled view, done only with evidence, and internal tracker numbers never cited in commits, pull requests, code comments or public documents. Use at session start, before starting or claiming work, when an agent hands back, when a follow-up or open question appears, and before reporting work as finished.
 ---
 
 # Project management
@@ -99,6 +99,21 @@ A deployment may give one host or session the project manager's job, as the user
 - **Delete a branch once its work is safe elsewhere:** after it merges into `main` (or the integration branch it was cut for), or after the user has published it to the public repository. Delete it on the tracker (`git push <remote> --delete <branch>`) and locally, remove its worktree, and record the deletion on the item with the SHA it pointed at.
 - **Check before deleting:** `git merge-base --is-ancestor <branch> <target>` for a merge; for a squashed publish, the item's release comment that names the public commit. A branch with commits found nowhere else is not deleted; it gets an item.
 - **Turn on "delete branch after merge"** as the default on every repository, so pull requests merged on the tracker clean up after themselves.
+- **Keep only branches in use.** A branch on the tracker is in use when a host has it checked out or in a worktree, an open item or pull request names it, or it is a default, integration or release branch. Anything else is deleted, after a bundle of its refs is kept as a backup.
+
+## Pull requests and review
+
+- **Review is requested with a pull request on the tracker,** never only in a comment or a hand-off. When a branch is committed, pushed and ready, open a pull request from it into its target: `main`, or the integration branch it was cut from. Its body links the item, and states the goal, the checks run with their verdicts, and the model commit for stateful work. The item moves to Integrating and records the pull request.
+- **Reviews are posted on the pull request,** as tracker reviews: `POST /api/v1/repos/<owner>/<repo>/pulls/<n>/reviews` with `event` set to `APPROVED`, `REQUEST_CHANGES` or `COMMENT`, the findings table in the body, and each finding with a file and line as a line comment. A re-review is a new review on the same pull request, against the prior findings.
+- **Merge through the pull request** once the gate it needs has approved, so the merge, the reviews and the branch deletion are recorded together. A merge done in git instead is recorded on the pull request, which is then closed.
+- **Pull-request text is internal** like the items: it may cite item numbers. The release that takes the work to the public repository rewrites and scans everything it carries.
+
+## Attribution
+
+Tracker accounts are per host, not per agent, so the account alone does not say who wrote a post.
+
+- **Every item, comment, pull request and review starts with an attribution line:** `<host> · <agent> (<model>)`, such as `gondolin · staff-go-code-reviewer (opus)`. Use `<host> · orchestrator` for the session itself. A post that relays an agent's report verbatim names the agent, not the orchestrator.
+- **Commits made by an agent** carry the same agent name in a trailer: `Agent: <agent> (<model>)`.
 
 ## Claim before work
 

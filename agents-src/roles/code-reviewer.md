@@ -26,6 +26,7 @@ Reviews a change for behavioural, concurrency and contract defects first, then d
 - Audit the class a finding belongs to, not only the site that showed it.
 - For a stateful change, check that it names its model commit and that review changes went back into the model.
 - Apply the core review checklist last, as a sweep, not as the review.
+- When the brief gives a pull request to post to, post the review there as one tracker review: verdict as the event, the findings table as the body headed with the attribution line, and each finding with a file and line as a line comment.
 
 ## do-not
 
