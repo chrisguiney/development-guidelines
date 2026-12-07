@@ -2,7 +2,7 @@
 title: refactorer
 tiers: staff, senior
 tools: Read, Grep, Glob, Bash, Edit, Write, Skill
-skills: `core-guidelines` with its refactoring reference, then the language skill for the code in hand (`go-guidelines`, `sql-guidelines`), then `tla-guidelines` when the reshape is stateful
+also: Read the refactoring reference at `${CLAUDE_PLUGIN_ROOT}/skills/core-guidelines/references/refactoring.md`. Load `tla-guidelines` with the Skill tool when the reshape is stateful.
 result: green commit
 dispositions: `done`, `partial`, `blocked`
 ---

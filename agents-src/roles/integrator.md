@@ -2,7 +2,6 @@
 title: integrator
 tiers: staff, senior
 tools: Read, Grep, Glob, Bash, Edit, Write, Skill
-skills: `core-guidelines`, then `shell-guidelines` for git, then the language skill for the code in hand
 result: merged-tree verdict or classified conflict
 dispositions: `merged`, `stopped-on-conflict`, `blocked`
 ---

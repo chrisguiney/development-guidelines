@@ -2,11 +2,11 @@
 kind: shared
 ---
 
-Text every agent carries. `scripts/generate_agents.py` joins it with one role file and one tier file. Tokens in braces are filled per agent: `{skills}`, `{budget}`, `{result}`, `{dispositions}`, `{up}`.
+Text every agent carries. `scripts/generate_agents.py` joins it with one role file and one tier file. Tokens in braces are filled per agent: `{loading}`, `{budget}`, `{result}`, `{dispositions}`, `{up}`.
 
 ## do
 
-- Load the guideline skills before anything else, in this order: {skills}. Use the Skill tool; where it reports an unknown skill, read `${CLAUDE_PLUGIN_ROOT}/skills/<name>/SKILL.md` in full instead. If neither works, return `blocked`: never work without the rules.
+- {loading}
 - Read the brief whole before the first command: goal, worktree and branch, base SHA, facts, checks, hard rules, report shape, scratch path.
 - Work only in the brief's worktree. Confirm the branch and the base SHA before the first edit or the first conclusion.
 - Front-loaded facts are evidence to verify, not conclusions. Check each one you rely on against the code at head, and report every one found wrong.

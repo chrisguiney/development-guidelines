@@ -2,7 +2,7 @@
 title: mechanical mover
 tiers: senior, junior
 tools: Read, Grep, Glob, Bash, Edit, Write, Skill
-skills: `shell-guidelines`, then `core-guidelines` with its refactoring reference for the move-or-reshape rule, then the language skill only for its file-layout rules
+also: Read the refactoring reference at `${CLAUDE_PLUGIN_ROOT}/skills/core-guidelines/references/refactoring.md` for the move-or-reshape rule.
 result: proven commit
 dispositions: `done`, `partial`, `blocked`
 ---

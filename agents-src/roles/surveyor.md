@@ -2,7 +2,7 @@
 title: surveyor
 tiers: senior, junior
 tools: Read, Grep, Glob, Bash, Skill
-skills: `shell-guidelines`, then `core-guidelines` and the language skill only when the question uses their terms or asks whether code meets a rule
+also: Load the language skill or `tla-guidelines` with the Skill tool only when the question uses their terms or asks whether code meets a rule.
 result: sourced fact
 dispositions: `answered`, `partial`, `blocked`
 ---

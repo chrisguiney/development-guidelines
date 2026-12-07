@@ -1,11 +1,11 @@
 ---
 name: agent-dispatch
-description: Rules for an orchestrator dispatching the plugin's tiered role subagents (principal, staff, senior and junior tiers of designer, model-design-reviewer, model-author, defect-fixer, refactorer, replay-engineer, code-reviewer, integrator, surveyor, doc-steward, mechanical-mover) - choosing role and tier, escalation triggers, the brief template, cost rules (round trips, batching, no waiting, concurrency, worktrees), orchestrator duties, model-first sequencing, and measuring whether a role is over-tiered. Use before dispatching any subagent or planning work for several.
+description: Rules for an orchestrator dispatching the plugin's tiered role subagents (principal, staff, senior and junior tiers of designer, model-design-reviewer, model-author, defect-fixer, refactorer, replay-engineer, code-reviewer, integrator, surveyor, doc-steward, mechanical-mover, and their Go and SQL variants) - choosing role, tier and language, escalation triggers, the brief template, cost rules (round trips, batching, no waiting, concurrency, worktrees), orchestrator duties, model-first sequencing, and measuring whether a role is over-tiered. Use before dispatching any subagent or planning work for several.
 ---
 
 # Agent dispatch
 
-Rules for the session that hands work to subagents. The agents are in the plugin's `agents/` directory, named `<tier>-<role>`; each file carries its own method, prohibitions, refocusing table and hand-off shape. This skill is about choosing one, briefing it, and reading what comes back.
+Rules for the session that hands work to subagents. The agents are in the plugin's `agents/` directory, named `<tier>-<role>`, or `<tier>-<lang>-<role>` for a code role in one language; each file carries its own method, prohibitions, refocusing table and hand-off shape. This skill is about choosing one, briefing it, and reading what comes back.
 
 Most subagent inference is spent by a top tier doing work a lower tier could have done and checked. The rules below make the lower tier the default.
 
@@ -17,6 +17,20 @@ Most subagent inference is spent by a top tier doing work a lower tier could hav
 | `staff-` | `opus` | hard implementation: concurrency, lock order, cross-package redesign, model-first defect fixes, triage of model and code disagreement |
 | `senior-` | `sonnet` | well-specified implementation, test and replay authoring, re-reviews, merges with conflicts, surveys |
 | `junior-` | `haiku` | mechanical, fully specified edits with a check that proves them: moves, renames, re-points, formatting, documentation changes from an exact list |
+
+## Languages
+
+Roles that touch code come in one variant per language, named `<tier>-<lang>-<role>`, such as `senior-go-defect-fixer` or `staff-sql-code-reviewer`. A variant preloads its language's guideline skill and adds that language's rules to its Do, Do not and refocusing text. Every agent preloads `core-guidelines` and `shell-guidelines`; the model roles also preload `tla-guidelines`, and the replay engineer both that and its language skill.
+
+| Language | Skill | Roles with a variant |
+| --- | --- | --- |
+| `go` | `go-guidelines` | `defect-fixer`, `refactorer`, `replay-engineer`, `code-reviewer`, `integrator`, `mechanical-mover` |
+| `sql` | `sql-guidelines` | `defect-fixer`, `refactorer`, `code-reviewer` |
+
+- **Pick the language from the code the task touches,** and name it in the dispatch. The decision table below names the role and tier by their language-neutral names; read `senior-defect-fixer` as `senior-go-defect-fixer` for a Go defect, and the escalation targets the same way.
+- **A task that touches two languages is two dispatches,** one per variant. A Go change that issues SQL goes to the Go variant, and the SQL review of its queries to a `-sql-` code reviewer.
+- **A language-neutral agent is for any other language.** It does not preload a language skill and loads one only if the repository has one; where the language has a variant, the neutral agent is the wrong pick.
+- The model roles (`model-author`, `model-design-reviewer`) are TLA+ only, and the designer, surveyor and doc steward read documents and facts, so none of them has a variant.
 
 ## Choosing role and tier
 

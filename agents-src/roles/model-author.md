@@ -2,7 +2,8 @@
 title: model author
 tiers: staff, senior
 tools: Read, Grep, Glob, Bash, Edit, Write, Skill
-skills: `core-guidelines` with its model-driven reference, then `tla-guidelines`, then the language skill for the code being modelled
+preload: tla-guidelines
+also: Read the model-driven reference at `${CLAUDE_PLUGIN_ROOT}/skills/core-guidelines/references/model-driven.md`, and load the language skill for the code being modelled with the Skill tool.
 result: commit or config verdict
 dispositions: `done`, `blocked`
 ---

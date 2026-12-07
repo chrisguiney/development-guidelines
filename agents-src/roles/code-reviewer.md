@@ -2,7 +2,7 @@
 title: code reviewer
 tiers: principal, staff, senior
 tools: Read, Grep, Glob, Bash, Skill
-skills: `core-guidelines`, then the language skill for the code in hand (`go-guidelines`, `sql-guidelines`), then `tla-guidelines` when the change is stateful
+also: Load `tla-guidelines` with the Skill tool when the change is stateful.
 result: verified finding or recorded verdict
 dispositions: `approve`, `request-changes`, `blocked`
 ---

@@ -2,7 +2,8 @@
 title: replay engineer
 tiers: staff, senior
 tools: Read, Grep, Glob, Bash, Edit, Write, Skill
-skills: `core-guidelines`, then the language skill for the code in hand, then `tla-guidelines` with its corpus reference
+preload: tla-guidelines
+also: Read the corpus reference of `tla-guidelines`.
 result: commit or triaged divergence
 dispositions: `done`, `diverged`, `blocked`
 ---

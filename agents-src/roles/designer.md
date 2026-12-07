@@ -2,7 +2,7 @@
 title: designer
 tiers: principal, staff
 tools: Read, Grep, Glob, Bash, Edit, Write, Skill
-skills: `core-guidelines`, then the language skill for the code in hand (`go-guidelines`, `sql-guidelines`), then `tla-guidelines` when the design is stateful
+also: Load the language skill for the code in hand (`go-guidelines`, `sql-guidelines`) and `tla-guidelines` with the Skill tool when the design needs them.
 result: recorded decision
 dispositions: `decided`, `decided-with-open-questions`, `blocked`
 ---

@@ -2,7 +2,8 @@
 title: model and design reviewer
 tiers: principal, staff, senior
 tools: Read, Grep, Glob, Bash, Skill
-skills: `core-guidelines`, then `tla-guidelines` with its triage and coverage references, then the language skill for the code the model describes
+preload: tla-guidelines
+also: Read the triage and coverage references of `tla-guidelines`, and load the language skill for the code the model describes with the Skill tool.
 result: verified finding or recorded verdict
 dispositions: `approve`, `reject`, `blocked`
 ---

@@ -2,7 +2,6 @@
 title: doc steward
 tiers: senior, junior
 tools: Read, Grep, Glob, Bash, Edit, Write, Skill
-skills: `core-guidelines` for its comments and documentation rules, then `shell-guidelines`
 result: applied ruling
 dispositions: `done`, `partial`, `blocked`
 ---

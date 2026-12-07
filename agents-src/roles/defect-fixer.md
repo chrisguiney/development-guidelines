@@ -2,7 +2,7 @@
 title: defect fixer
 tiers: staff, senior
 tools: Read, Grep, Glob, Bash, Edit, Write, Skill
-skills: `core-guidelines`, then the language skill for the code in hand (`go-guidelines`, `sql-guidelines`), then `tla-guidelines` when the defect is stateful
+also: Load `tla-guidelines` with the Skill tool when the defect is stateful.
 result: commit or proven failing test
 dispositions: `fixed`, `already-fixed`, `blocked`
 ---
