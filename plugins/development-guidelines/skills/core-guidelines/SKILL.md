@@ -239,6 +239,7 @@ Model-driven development is the default for stateful code, in new work and in re
 
 - Comment why: an invariant, a non-obvious algorithm, a gotcha. Each major block of a function body carries a brief comment saying why it runs and to what end; one line where one line will do. A conditional step's comment reads "If <condition>, then <effect>, so that <goal>", and the goal names the concrete consequence, not a restated outcome. Delete comments that restate the code, label a block with what it does instead of why, or narrate history.
 - Public API gets proper doc comments.
+- **No walls of text.** A comment longer than four lines is split into paragraphs of one idea each, separated by a blank comment line. Where it lists cases, conditions, steps or consequences, write them as bullet points. A comment that still runs long after that is documentation: move it to the package or folder README and link to it.
 - **Link to the specification** the code implements (RFC, CIP, protocol or format spec, formal model, upstream source file), to the section, at a pinned version where the spec changes over time.
 - Don't cite an issue or pull request as a stand-in for the reason. A citation is fine in addition, for history on a problem that keeps coming back.
 - Draw component structure, lock order, data flow, state machines and shell sequences as Mermaid in the folder's `README.md`, never in source comments, and change it in the same commit as the code it draws. The package documentation links to it.

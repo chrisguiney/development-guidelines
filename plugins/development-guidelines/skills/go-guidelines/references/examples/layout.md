@@ -614,6 +614,34 @@ s.mu.Unlock()
 s.tip.Publish(next)
 ```
 
+## Long comments
+
+Do: past four lines, one idea per paragraph, and the cases as bullets.
+
+```go
+// drainPending settles every wait queued before the close, so that no
+// caller blocks on a turn that will never be granted.
+//
+// A wait ends in one of three ways:
+//   - granted, when it reached the head before the close;
+//   - closed, when it was still queued;
+//   - cancelled, when its context ended first, which wins over closed.
+//
+// The queue is empty afterwards; a later Acquire fails at once.
+func (q *queue) drainPending() {
+```
+
+Don't: one block of prose that hides the cases in a sentence.
+
+```go
+// drainPending settles every wait queued before the close so that no caller
+// blocks on a turn that will never be granted, where a wait that reached the
+// head before the close is granted, one that was still queued is closed, and
+// one whose context ended first is cancelled, which wins over closed, and the
+// queue is empty afterwards so that a later Acquire fails at once.
+func (q *queue) drainPending() {
+```
+
 ## Constants
 
 Do: each constant says what it represents and what it is for; a chosen value says why.
