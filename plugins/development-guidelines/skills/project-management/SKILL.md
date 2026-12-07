@@ -98,7 +98,7 @@ A deployment may give one host or session the project manager's job, as the user
 
 ## Branches
 
-- **Delete a branch once its work is safe elsewhere:** after it merges into `main` (or the integration branch it was cut for), or after the user has published it to the public repository. Delete it on the tracker (`git push <remote> --delete <branch>`) and locally, remove its worktree, and record the deletion on the item with the SHA it pointed at.
+- **Delete a branch once its work is safe elsewhere:** after it merges into the integration branch it was cut for, or after its public pull request merges (the sync job deletes the head branch of a published review pull request). Delete it on the tracker (`git push <remote> --delete <branch>`) and locally, remove its worktree, and record the deletion on the item with the SHA it pointed at.
 - **Check before deleting:** `git merge-base --is-ancestor <branch> <target>` for a merge; for a squashed publish, the item's release comment that names the public commit. A branch with commits found nowhere else is not deleted; it gets an item.
 - **Turn on "delete branch after merge"** as the default on every repository, so pull requests merged on the tracker clean up after themselves.
 - **Keep only branches in use.** A branch on the tracker is in use when a host has it checked out or in a worktree, an open item or pull request names it, or it is a default, integration or release branch. Anything else is deleted, after a bundle of its refs is kept as a backup.
@@ -107,10 +107,36 @@ A deployment may give one host or session the project manager's job, as the user
 
 ## Pull requests and review
 
-- **Review is requested with a pull request on the tracker,** never only in a comment or a hand-off. When a branch is committed, pushed and ready, open a pull request from it into its target: `main`, or the integration branch it was cut from. Its body links the item, and states the goal, the checks run with their verdicts, and the model commit for stateful work. The item moves to Integrating and records the pull request.
+### Branches of a repository with a public upstream
+
+Work goes out to the public repository as squashes, and the public default branch comes back into the tracker. Each change must travel each way once, so the branches have fixed roles:
+
+- **The default branch is a read-only copy of the public one.** A sync job fast-forwards it from the public repository, and branch protection lets no one else push to it or merge a pull request into it. A copy that cannot fast-forward is never forced: the job raises a `needs-user` item.
+- **An integration branch belongs to the tracker:** a long-lived effort's line. It takes catch-up merges from the default branch, and its work pull requests merge into it.
+- **Work branches** are cut from the integration branch, or from the default branch for a standalone fix.
+
+In a repository with no public upstream, the default branch belongs to the tracker, and pull requests merge into it.
+
+### Review and merge
+
+- **Review is requested with a pull request on the tracker,** never only in a comment or a hand-off. When a branch is committed, pushed and ready, open a pull request from it:
+  - **Work for an effort:** into the integration branch it was cut from. It merges there once its gate approves.
+  - **A standalone fix:** into the default branch, for review only. It is never merged. It stays open until its public pull request merges, and then the sync job closes it.
+- Its body links the item, and states the goal, the checks run with their verdicts, and the model commit for stateful work. The item moves to Integrating and records the pull request.
 - **Reviews are posted on the pull request,** as tracker reviews: `POST /api/v1/repos/<owner>/<repo>/pulls/<n>/reviews` with `event` set to `APPROVED`, `REQUEST_CHANGES` or `COMMENT`, the findings table in the body, and each finding with a file and line as a line comment. A re-review is a new review on the same pull request, against the prior findings.
 - **A host cannot approve or reject its own pull request:** Forgejo refuses `APPROVED` and `REQUEST_CHANGES` from the author's account. When the reviewer runs on the host that opened the pull request, post its review with `event` `COMMENT` and a `## Verdict: approve` or `## Verdict: changes requested` heading. That verdict counts as the gate. A formal approval comes from another host's account or the user, when the gate needs one.
-- **Merge through the pull request** once the gate it needs has approved, so the merge, the reviews and the branch deletion are recorded together. A merge done in git instead is recorded on the pull request, which is then closed.
+- **Merge through the pull request,** into an integration branch or a branch the tracker owns, once the gate it needs has approved, so the merge, the reviews and the branch deletion are recorded together. A merge done in git instead is recorded on the pull request, which is then closed.
+
+### Publishing and coming back
+
+1. **The user publishes:** cuts a branch from the public default branch, squashes the source onto it (a work branch, or the integration branch at a recorded commit), rewrites it under their identity and opens the public pull request.
+2. **Record the link:** on the tracker pull request (a standalone fix) or the item (integration work), add a line `github-pr: <owner>/<repo>#<n>` and the label `published`. For integration work, also record the integration commit the squash was cut from.
+3. **The sync job closes the loop:** when the public pull request merges, it comments the merge commit, closes the tracker pull request or item, deletes the review branch and removes `published`. A public pull request closed unmerged gets `needs-user` instead.
+4. **The change comes back through the default branch:** the sync brings the public squash into the tracker's default branch, and the next catch-up merges it into each integration branch. The integration branch already holds the same edits, so the three-way merge resolves them; edits made in public review come back as ordinary changes.
+5. **Each change travels once each way:**
+   - A published branch is deleted, and never merged anywhere afterwards.
+   - A public squash is never cherry-picked back; it comes back only through a catch-up merge.
+   - An integration branch is never merged into the default branch.
 - **Pull-request text is internal** like the items: it may cite item numbers. The release that takes the work to the public repository rewrites and scans everything it carries.
 
 ## Attribution
