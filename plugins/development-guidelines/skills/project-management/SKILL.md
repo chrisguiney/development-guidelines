@@ -70,6 +70,7 @@ Refinement is decomposition. Its goal is to break a big task into pieces small e
 
   If a leaf must stay above junior, its body says which tier it needs, what judgment is left in it, and what would make it smaller later.
 - **Order the leaves** so each one's inputs exist when it starts: the survey before the list, the model before the code, the move before the reshape.
+- **Aim for it, without being pedantic.** Junior-sized leaves are the direction, not a quota. Much of the work will still be done by senior and staff engineers: concurrency, lock and lifecycle changes, model triage, merges across a refactor, design. That is fine. The test is whether planning surfaced the roadblocks and settled the decisions, not whether every leaf reached junior. Don't split work into pieces so thin that their hand-offs cost more than the work, and don't hold an item out of Ready because one leaf stays senior-sized for a stated reason.
 
 ## Refined means ready
 
