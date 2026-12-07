@@ -103,6 +103,8 @@ A deployment may give one host or session the project manager's job, as the user
 - **Turn on "delete branch after merge"** as the default on every repository, so pull requests merged on the tracker clean up after themselves.
 - **Keep only branches in use.** A branch on the tracker is in use when a host has it checked out or in a worktree, an open item or pull request names it, or it is a default, integration or release branch. Anything else is deleted, after a bundle of its refs is kept as a backup.
 
+- **Keep a long-lived integration branch current with the public default branch.** Merge the default branch into it frequently and regularly: at least once a working day when the default branch has moved, and before each feature merge if it moved since the last catch-up. Resolve the conflicts on the integration branch, in that catch-up merge, before merging any more work in. Feature branches then take the new base. One standing item records each catch-up: the default-branch SHA, the merge SHA, the gate's tree.
+
 ## Pull requests and review
 
 - **Review is requested with a pull request on the tracker,** never only in a comment or a hand-off. When a branch is committed, pushed and ready, open a pull request from it into its target: `main`, or the integration branch it was cut from. Its body links the item, and states the goal, the checks run with their verdicts, and the model commit for stateful work. The item moves to Integrating and records the pull request.

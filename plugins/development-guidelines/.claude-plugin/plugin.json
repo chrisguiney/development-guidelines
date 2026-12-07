@@ -1,6 +1,6 @@
 {
   "name": "development-guidelines",
-  "version": "0.28.5",
+  "version": "0.28.6",
   "description": "Core development rules and per-language coding guidelines (Go, SQL, shell and TLA+), with tiered role subagents and a guide for dispatching them.",
   "author": {
     "name": "chrisguiney"
