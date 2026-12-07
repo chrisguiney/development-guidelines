@@ -127,6 +127,7 @@ An item, comment, pull request or review is read in a browser at a glance. Write
 - **Citations at the end** of the bullet or sentence they support, not in its middle.
 - **Questions one by one:** each under its own header naming who it is for, with its options as a list and a `Recommendation:` line.
 - **Tables** for findings and other rows with the same fields; code spans for paths, SHAs, commands and identifiers.
+- **Name a pull request with its repository,** as `owner/repo#n`, in posts and in reports to the user. Pull requests and items share one number space per repository, so a bare number is ambiguous across repositories. Do the same for an item outside the repository being discussed.
 
 ## Claim before work
 
