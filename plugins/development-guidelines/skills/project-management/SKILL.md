@@ -123,7 +123,9 @@ At session start, after each agent hand-back, and before reporting a batch finis
 1. List the items In progress or Integrating that this host owns.
 2. Compare them with the live state: branches and their heads, worktrees, running agents and background jobs, unpushed commits.
 3. Fix each mismatch on the tracker: a branch or worktree with no item gets one; an item with no live work is resumed, re-dispatched or marked `blocked` with the reason; an item whose work merged is moved on.
-4. Check what other hosts claimed since the last look, and drop anything from your own queue that they now own.
+4. Bring each of your items up to the rules: its body states goal, intent and where the changes land; its branch is set; its dependencies are links; its time is recorded (an estimate from the comment trail, marked as one, where none was kept). Move any detail you hold in a planning file into the item.
+5. Delete each branch you pushed that has merged or been published (see Branches), and note it on its item.
+6. Check what other hosts claimed since the last look, and drop anything from your own queue that they now own.
 
 ## Done means verified
 
