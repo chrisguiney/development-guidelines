@@ -177,6 +177,12 @@ Reach for a recognised pattern when the problem is the one it solves, and name i
 
 - Every background task has one owner, one cancellation signal and one join point. The owner that starts it stops it; every blocking operation observes cancellation; timeouts come from the cancellation context, never a bare wait.
 - **Every sleep is interruptible.** A delay, backoff or retry wait ends as soon as the cancellation signal fires, so shutdown never waits for a sleep to run out.
+- **Every wait has a way out,** so nothing takes long to close:
+    - **Blocking I/O can be hung up.** A read or write blocked in the operating system doesn't observe a context. Give it a deadline, or let the closing side close the connection or file to end it.
+    - **Lock waits are short.** A lock guards a few field updates, never I/O or a wait on another task. A wait that can be long goes over a channel or a condition the waiter can abandon.
+    - **No long channel wait without the cancellation signal.** A send or receive that can block for long selects on the context too.
+    - **Every network operation has a timeout or deadline:** dial, handshake, each read and write, each request.
+    - **Cancellation flows down through contexts.** A function that can wait takes the caller's context and passes it on; it never starts a fresh one to wait on.
 - Lifecycle takes one of three forms, chosen by what the component owns:
     1. owns goroutines: the constructor starts them; `Close(ctx)` is the one shutdown call ([Close](#close));
     2. owns none: its handles are its lifecycle, and it has no lifecycle methods;
@@ -274,6 +280,7 @@ A unit test package stays under 60 seconds and 2 GiB under the race detector.
 - [ ] I/O reports errors, wrapped with context; no secrets in errors or logs; structured logs with readable units
 - [ ] Input validated at the boundary, reads bounded, SQL meets `sql-guidelines`, no shell
 - [ ] No lock in a public API; each lock taken only by its own type; no circular pointers; locks documented and ranked; none held across blocking work; no atomics beside a lock
+- [ ] Every wait has a way out: blocking I/O has a deadline or is closed by the closer, lock waits are short, long channel waits select on the context, every network operation has a deadline
 - [ ] Every background task owned, cancellable and joined; one of the three lifecycle forms; one close call, one deadline; `Close` refuses, cancels and waits for every handle ([Close](#close)); every sleep interruptible
 - [ ] Stateful changes modelled first, refactors included: reshape, fails, passes, mutation, done in the model before code; review changes factored back; pure changes start from a failing test
 - [ ] Coverage rows, DRIFT log and trace corpus updated with the model; each model invariant paired with a code check or test, each code assertion with a model counterpart or a reason
