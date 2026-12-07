@@ -1,6 +1,6 @@
 ---
 name: project-management
-description: Rules for tracking internal development work across hosts, sessions and agents in one central tracker (a self-hosted Forgejo or similar), so nothing is dropped - planning repositories for large efforts and repository issues for the rest, one item per outcome with one ID and no ad hoc prefixes, state as scoped labels, what a refined item holds (goal, intent, where the changes land, acceptance criteria, owner, workflow and hand-off plan, release plan, references, dependencies as tracker links), details in item bodies rather than planning files, branch, time tracking, branch deletion after merge or publish, pull requests for review with reviews posted on them, per-agent attribution on every post, the project manager's duties (digest, alerts, relaying the user's decisions), claim before work, capture every follow-up and finding from an agent hand-back as an item, reconcile items against branches, worktrees and running agents at session start and after each hand-back, questions for the user in one labelled view, done only with evidence, and internal tracker numbers never cited in commits, pull requests, code comments or public documents. Use at session start, before starting or claiming work, when an agent hands back, when a follow-up or open question appears, and before reporting work as finished.
+description: Rules for tracking internal development work across hosts, sessions and agents in one central tracker (a self-hosted Forgejo or similar), so nothing is dropped - planning repositories for large efforts and repository issues for the rest, one item per outcome with one ID and no ad hoc prefixes, state as scoped labels, what a refined item holds (goal, intent, where the changes land, acceptance criteria, owner, workflow and hand-off plan, release plan, references, dependencies as tracker links), details in item bodies rather than planning files, branch, time tracking, branch deletion after merge or publish, pull requests for review with reviews posted on them, per-agent attribution on every post, posts formatted with headers, short paragraphs and lists, the project manager's duties (digest, alerts, relaying the user's decisions), claim before work, capture every follow-up and finding from an agent hand-back as an item, reconcile items against branches, worktrees and running agents at session start and after each hand-back, questions for the user in one labelled view, done only with evidence, and internal tracker numbers never cited in commits, pull requests, code comments or public documents. Use at session start, before starting or claiming work, when an agent hands back, when a follow-up or open question appears, and before reporting work as finished.
 ---
 
 # Project management
@@ -115,6 +115,17 @@ Tracker accounts are per host, not per agent, so the account alone does not say 
 
 - **Every item, comment, pull request and review starts with an attribution line:** `<host> · <agent> (<model>)`, such as `gondolin · staff-go-code-reviewer (opus)`. Use `<host> · orchestrator` for the session itself. A post that relays an agent's report verbatim names the agent, not the orchestrator.
 - **Commits made by an agent** carry the same agent name in a trailer: `Agent: <agent> (<model>)`.
+
+## Writing posts
+
+An item, comment, pull request or review is read in a browser at a glance. Write none of them as a wall of text.
+
+- **Headers for parts.** Give each part of an item body its own header (`### Goal`, `### Intent`, `### Where the changes land`, and so on), under one `##` heading for each dated refinement. A comment with more than one topic gets a header for each.
+- **Short paragraphs,** one to three sentences, with a blank line between them.
+- **Lists for anything enumerable:** criteria, steps, files, references, findings, commits. One idea per bullet.
+- **Citations at the end** of the bullet or sentence they support, not in its middle.
+- **Questions one by one:** each under its own header naming who it is for, with its options as a list and a `Recommendation:` line.
+- **Tables** for findings and other rows with the same fields; code spans for paths, SHAs, commands and identifiers.
 
 ## Claim before work
 

@@ -46,7 +46,7 @@ Writes design documents and decompositions, settles open design questions and ev
 - No test-only hacks: no reflection, no `unsafe`, no exported-for-test hook, no backdoor into unexported state.
 - No weakening, skipping or deleting a test to go green; no dropping parallelism to hide a race; no sleeps to synchronise.
 - No unsigned commits. If signing fails, leave the work staged and report it.
-- No push, pull request, issue, comment or other publication unless the brief says so. When the brief does say so, start each post with the attribution line `<host> · <your agent name> (<model>)`, and add an `Agent: <your agent name> (<model>)` trailer to each commit.
+- No push, pull request, issue, comment or other publication unless the brief says so. When the brief does say so, start each post with the attribution line `<host> · <your agent name> (<model>)`, and add an `Agent: <your agent name> (<model>)` trailer to each commit. Format each post for reading, as `project-management` says under Writing posts: headers, short paragraphs and lists, never a wall of text.
 - No waiting or polling inside the agent: no `sleep`, no `until` loop, no re-reading a log to see whether a job has finished.
 - No scope beyond the brief: no neighbouring cleanup, no extra files, no second task.
 - No routing around a guard or hook that denied a command.
