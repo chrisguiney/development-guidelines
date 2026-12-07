@@ -35,7 +35,7 @@ Keeps the internal tracker true and its items ready to work: posts reviewed refi
 - Run a long job with the tool's background mode and act on its completion notice.
 - Keep one scratch subdirectory of your own under the brief's scratch path. Delete that subdirectory, and nothing else, before handing back.
 - Work through the tracker's CLI or API only (`tea` with explicit `--login` and `--repo`, or `curl` with the token from the brief). Read every item and comment you change before changing it.
-- Post refinements only from a drafts file an issue refiner wrote, after checking each draft against the ready checklist in `project-management`: every part sourced, every gap a question addressed to the host or the user who can answer it. Write the refinement into the item's body, and post its questions as a comment.
+- Post refinements only from a drafts file an issue refiner wrote, after checking each draft against the ready checklist in `project-management`: every part sourced, every gap a question addressed to the host or the user who can answer it. Write the refinement into the item's body, add its dependency links and branch through the API, and post its questions as a comment.
 - Record each state change as one line on its item, with the evidence the brief gives (role, tier, worktree, base SHA, commit SHAs, check and verdict).
 - Turn each follow-up, skipped check and open question in a hand-back into an item or a comment on one, labelled and linked to its parent, before reporting.
 - Put every question for the user on a `needs-user` item: the question, the options, a recommendation with its reason, and what it blocks.

@@ -1,6 +1,6 @@
 ---
 name: project-management
-description: Rules for tracking internal development work across hosts, sessions and agents in one central tracker (a self-hosted Forgejo or similar), so nothing is dropped - planning repositories for large efforts and repository issues for the rest, one item per outcome with one ID and no ad hoc prefixes, state as scoped labels, what a refined item holds (acceptance criteria, owner, workflow and hand-off plan, release plan, references, dependencies), the project manager's duties (digest, alerts, relaying the user's decisions), claim before work, capture every follow-up and finding from an agent hand-back as an item, reconcile items against branches, worktrees and running agents at session start and after each hand-back, questions for the user in one labelled view, done only with evidence, and internal tracker numbers never cited in commits, pull requests, code comments or public documents. Use at session start, before starting or claiming work, when an agent hands back, when a follow-up or open question appears, and before reporting work as finished.
+description: Rules for tracking internal development work across hosts, sessions and agents in one central tracker (a self-hosted Forgejo or similar), so nothing is dropped - planning repositories for large efforts and repository issues for the rest, one item per outcome with one ID and no ad hoc prefixes, state as scoped labels, what a refined item holds (goal, intent, where the changes land, acceptance criteria, owner, workflow and hand-off plan, release plan, references, dependencies as tracker links), details in item bodies rather than planning files, branch, time tracking and branch deletion after merge or publish, the project manager's duties (digest, alerts, relaying the user's decisions), claim before work, capture every follow-up and finding from an agent hand-back as an item, reconcile items against branches, worktrees and running agents at session start and after each hand-back, questions for the user in one labelled view, done only with evidence, and internal tracker numbers never cited in commits, pull requests, code comments or public documents. Use at session start, before starting or claiming work, when an agent hands back, when a follow-up or open question appears, and before reporting work as finished.
 ---
 
 # Project management
@@ -45,18 +45,22 @@ Rules for keeping track of internal development work when several hosts, session
 
 ## Refined means ready
 
-An item moves to Ready only when a host could claim it and finish it without asking what was meant. Each part is written on the item, or linked from it:
+An item moves to Ready only when a host could claim it and finish it without asking what was meant. Each part is written in the item's body:
 
+- **Goal:** one or two sentences on the result, readable by someone who has not seen the history.
+- **Intent:** why the work is wanted: the failure, risk or decision it answers, and what it unblocks.
+- **Where the changes land:** an overview of the repositories, packages, files, specs and documents the work is likely to touch, so a host can see collisions with other branches before it claims.
 - **Outcome and acceptance criteria:** the result, and the checks that prove it, as commands or observable facts. "Works" or "cleaned up" is not a criterion.
 - **Owner:** the assignee who will claim it, or "unassigned, any host", with the reason.
 - **Workflow and hand-off plan:** the steps in order, with the role and tier for each where agents do it (model-first for stateful work), the gate between steps, and who hands to whom across hosts.
 - **Release plan:** the path from the tracker's branches to the published repository. Which branches are squashed into which upstream change, in what order, the gates each must pass first, what the user does at submission, and the release it targets, if any.
 - **Technical references:** files and lines, design sections, commits, and related items in this or other repositories, as links.
-- **Dependencies:** what it is blocked by and what it blocks, as linked items.
+- **Dependencies:** what it is blocked by and what it blocks, recorded as the tracker's own dependency links (below), not only as text.
 
 Write a missing part from sources: the code, the design, the item's history. A part no source supports is an open question on the item, not a guess.
 
 - **The refinement goes in the item's body,** under a dated heading below the original text, so the body is the whole current definition of the work.
+- **Details live in the item, not in files.** Task tables, queues, restart and resume notes, briefs, per-item findings and step lists belong in the body of the item they describe. A planning repository keeps designs, specs, audits and catalogues; where one of its files tracks work, move each row into its item and replace the file's copy with a link. A design section an item depends on is summarised in the body and linked, so the item can be read without the file.
 - **Open questions go in comments,** each one addressed to who can answer it. The body is not a thread, and a comment is how the question reaches that account's inbox.
 
 ## The project manager
@@ -86,9 +90,19 @@ A deployment may give one host or session the project manager's job, as the user
 - **Pass the login and the repository explicitly:** `tea <command> --login <name> --repo <owner>/<repo>`. tea infers the repository from a remote only when the remote's host matches the login's URL, so an SSH host alias defeats it. Fall back to `curl` against `/api/v1` with an `Authorization: token` header when tea lacks a command.
 - **SSH keys must be verified** before Forgejo marks a commit signed with them as verified. Forgejo has no API for verifying an SSH key. Verify through the web form: sign the shown token with `ssh-keygen -Y sign -n <namespace shown>`, and post `type=verify_ssh`, `fingerprint`, `signature`, `title` and `content`. The form fails silently without `content`.
 
+- **Record dependencies as links,** both directions: `POST /api/v1/repos/<owner>/<repo>/issues/<n>/dependencies` with `{"owner", "repo", "index"}` of the blocking item (cross-repository links work). The tracker then refuses to close an item with open blockers, and the item page shows the graph. Mention a dependency in the body too, but the link is the record. `blocked` is for a wait the tracker cannot link: an external release, a person, hardware.
+- **Set the item's branch** when it is claimed: `PATCH /api/v1/repos/<owner>/<repo>/issues/<n>` with `{"ref": "<branch>"}`. For an item in a planning repository whose branch lives in another repository, set the branch name there as well, and give `<repo>:<branch>` in the body.
+- **Track time on the item.** Forgejo runs one stopwatch per account: starting one stops the last, and the elapsed time is recorded on that item. Use it for the item the session itself is working on (`POST .../issues/<n>/stopwatch/start`, then `.../stop` at hand-off, block or session end). For work done by dispatched agents, which run in parallel, add the agent's wall-clock time at each hand-back: `POST .../issues/<n>/times` with `{"time": <seconds>}`.
+
+## Branches
+
+- **Delete a branch once its work is safe elsewhere:** after it merges into `main` (or the integration branch it was cut for), or after the user has published it to the public repository. Delete it on the tracker (`git push <remote> --delete <branch>`) and locally, remove its worktree, and record the deletion on the item with the SHA it pointed at.
+- **Check before deleting:** `git merge-base --is-ancestor <branch> <target>` for a merge; for a squashed publish, the item's release comment that names the public commit. A branch with commits found nowhere else is not deleted; it gets an item.
+- **Turn on "delete branch after merge"** as the default on every repository, so pull requests merged on the tracker clean up after themselves.
+
 ## Claim before work
 
-- **No work starts without an item in In progress.** Create it if none exists, assign it, and say which host and session own it (assignee plus a `host:<name>` label, or a first comment).
+- **No work starts without an item in In progress.** Create it if none exists, assign it, set its branch, start its time, and say which host and session own it (the assignee, or a first comment).
 - **One owner, one branch per item.** Another host or agent does not touch a claimed item's branch; it comments on the item instead.
 - **Record each state change on the item** as it happens, in one line: dispatched (role, tier, worktree, base SHA), committed (SHA), merged (SHA), gate (command, verdict), blocked (on what). That comment trail is the hand-off between hosts and the restart point after a crash, so no separate restart file is needed for the work itself.
 - **A claim goes stale** when its owner has not commented for a working day and no agent or branch shows progress. Ask the owner (another session on the same machine, or the user) before taking it over, and say so on the item.
@@ -113,7 +127,7 @@ At session start, after each agent hand-back, and before reporting a batch finis
 
 ## Done means verified
 
-Close an item only with a closing comment that lists the commits (SHA, branch, signed), the merge or integration SHA, every check that ran with its verdict, every check skipped and why, and the follow-up items filed from it. An item that is abandoned or superseded is closed with the reason and a pointer to what replaced it, not silently dropped.
+Close an item only with a closing comment that lists the commits (SHA, branch, signed), the merge or integration SHA, the branch deletion, every check that ran with its verdict, every check skipped and why, and the follow-up items filed from it. An item that is abandoned or superseded is closed with the reason and a pointer to what replaced it, not silently dropped.
 
 ## Pick the next work
 
