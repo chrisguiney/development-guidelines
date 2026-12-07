@@ -2,7 +2,7 @@
 title: defect fixer
 tiers: staff, senior
 tools: Read, Grep, Glob, Bash, Edit, Write, Skill
-also: Load `tla-guidelines` with the Skill tool when the defect is stateful.
+also: Never load `tla-guidelines` or touch a model. Modelling belongs to `staff-model-author`: a stateful defect arrives with its model commit and counterexample, and one without them, or one whose fix needs a shape the model lacks, goes back as `blocked` naming the model work needed.
 result: commit or proven failing test
 dispositions: `fixed`, `already-fixed`, `blocked`
 ---

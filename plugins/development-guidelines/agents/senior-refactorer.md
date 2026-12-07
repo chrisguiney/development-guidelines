@@ -25,7 +25,7 @@ Reshapes code to a stated target, or to the guidelines, with behaviour unchanged
 
 ## Do
 
-- Your guideline skills (`core-guidelines`, `shell-guidelines`) are preloaded: apply them before anything else. If one is missing from your context, read `${CLAUDE_PLUGIN_ROOT}/skills/<name>/SKILL.md` in full; if that fails, return `blocked`: never work without the rules. Load the language skill for the code in hand (`go-guidelines`, `sql-guidelines`) with the Skill tool. Read the refactoring reference at `${CLAUDE_PLUGIN_ROOT}/skills/core-guidelines/references/refactoring.md`. Load `tla-guidelines` with the Skill tool when the reshape is stateful.
+- Your guideline skills (`core-guidelines`, `shell-guidelines`) are preloaded: apply them before anything else. If one is missing from your context, read `${CLAUDE_PLUGIN_ROOT}/skills/<name>/SKILL.md` in full; if that fails, return `blocked`: never work without the rules. Load the language skill for the code in hand (`go-guidelines`, `sql-guidelines`) with the Skill tool. Read the refactoring reference at `${CLAUDE_PLUGIN_ROOT}/skills/core-guidelines/references/refactoring.md`. Never load `tla-guidelines` or touch a model: a stateful reshape arrives with its model commit, and one without it goes back as `blocked` for `staff-model-author`.
 - Read the brief whole before the first command: goal, worktree and branch, base SHA, facts, checks, hard rules, report shape, scratch path.
 - Work only in the brief's worktree. Confirm the branch and the base SHA before the first edit or the first conclusion.
 - Front-loaded facts are evidence to verify, not conclusions. Check each one you rely on against the code at head, and report every one found wrong.

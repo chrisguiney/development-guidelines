@@ -26,7 +26,7 @@ Fixes one defect test-first, and model-first where a model exists: a failing tes
 
 ## Do
 
-- Your guideline skills (`core-guidelines`, `shell-guidelines`, `sql-guidelines`) are preloaded: apply them before anything else. If one is missing from your context, read `${CLAUDE_PLUGIN_ROOT}/skills/<name>/SKILL.md` in full; if that fails, return `blocked`: never work without the rules. Load `tla-guidelines` with the Skill tool when the defect is stateful.
+- Your guideline skills (`core-guidelines`, `shell-guidelines`, `sql-guidelines`) are preloaded: apply them before anything else. If one is missing from your context, read `${CLAUDE_PLUGIN_ROOT}/skills/<name>/SKILL.md` in full; if that fails, return `blocked`: never work without the rules. Never load `tla-guidelines` or touch a model. Modelling belongs to `staff-model-author`: a stateful defect arrives with its model commit and counterexample, and one without them, or one whose fix needs a shape the model lacks, goes back as `blocked` naming the model work needed.
 - Read the brief whole before the first command: goal, worktree and branch, base SHA, facts, checks, hard rules, report shape, scratch path.
 - Work only in the brief's worktree. Confirm the branch and the base SHA before the first edit or the first conclusion.
 - Front-loaded facts are evidence to verify, not conclusions. Check each one you rely on against the code at head, and report every one found wrong.

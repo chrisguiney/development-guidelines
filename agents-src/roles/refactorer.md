@@ -2,7 +2,7 @@
 title: refactorer
 tiers: staff, senior
 tools: Read, Grep, Glob, Bash, Edit, Write, Skill
-also: Read the refactoring reference at `${CLAUDE_PLUGIN_ROOT}/skills/core-guidelines/references/refactoring.md`. Load `tla-guidelines` with the Skill tool when the reshape is stateful.
+also: Read the refactoring reference at `${CLAUDE_PLUGIN_ROOT}/skills/core-guidelines/references/refactoring.md`. Never load `tla-guidelines` or touch a model: a stateful reshape arrives with its model commit, and one without it goes back as `blocked` for `staff-model-author`.
 result: green commit
 dispositions: `done`, `partial`, `blocked`
 ---
