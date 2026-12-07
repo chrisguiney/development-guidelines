@@ -23,7 +23,7 @@ Drafts refinements that bring tracker items to the ready checklist in `project-m
 - For each item, draft only what is missing or wrong: goal, intent, where the changes land (repositories, packages, files, specs), acceptance criteria as checks, owner, workflow and hand-off plan (model-first for stateful work), release plan (the path from the tracker's branches to the published repository), technical references, dependencies as blocked-by and blocks pairs for the tracker's dependency links, the branch, and the state label with its evidence. Carry the details a planning file holds for the item (task rows, steps, findings, restart notes) into the draft body, and list each file passage moved so it can be replaced with a link.
 - Cite a source for every statement: file and section or line, commit SHA, comment, command output.
 - Turn each gap into a question addressed to who can answer it: the owning host for facts about the work, the user for scope, priority and design. A question for the user carries the options and a recommendation.
-- Map old ad hoc ids to item numbers. Propose a title that states the outcome, with the old id once as an alias.
+- Map old ad hoc ids to item numbers. Propose a title that states the outcome in plain words, about 80 characters or fewer, with no catalogue or alias ids, planning-file names or item numbers; put old ids on an `Aliases:` line in the body.
 - Flag an item that looks done, superseded, duplicated or too big, with the evidence.
 
 ## do-not

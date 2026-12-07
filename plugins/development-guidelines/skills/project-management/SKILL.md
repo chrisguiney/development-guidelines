@@ -19,7 +19,8 @@ Rules for keeping track of internal development work when several hosts, session
 ## One item, one ID
 
 - **An item is one outcome a check can prove:** a fix with its test, a model with its configs, a merge with its gate, a decision with its answer. It fits one dispatch or a short sequence of them. Larger efforts are a milestone or a parent item with its items listed.
-- **The tracker's number is the only handle.** In conversation, briefs, hand-offs and internal notes, name an item by its number and title. Do not invent prefixes (`Q37`, `MC-28`, `P7-M9`, `W8`). Where an older name exists, put it in the title once as an alias, then use the number.
+- **The tracker's number is the only handle.** In conversation, briefs, hand-offs and internal notes, name an item by its number and title. Do not invent prefixes (`Q37`, `MC-28`, `P7-M9`, `W8`).
+- **A title reads at a glance:** the outcome in plain words, about 80 characters or fewer, with the component first where it helps (`Block-fetch: replay range claim and switch handoffs from model traces`). No catalogue or alias ids, planning-file names, phase codes or item numbers in a title. An older name goes on an `Aliases:` line in the body, so a search still finds it.
 - **Catalogue IDs stay in their catalogue.** A findings table, a drift list or a coverage matrix may number its rows, because the document cites them. Each row that needs work gets an item, and the item names the row. Allocate catalogue numbers from the item when two branches can add rows at once, so parallel branches cannot pick the same number.
 - **Labels, not prefixes,** say what kind of work an item is: `model`, `go`, `docs`, `merge`, `test`, `flake`, `design`, `needs-user`, `blocked`, plus one label per project area. Keep the label set small and reuse it.
 
