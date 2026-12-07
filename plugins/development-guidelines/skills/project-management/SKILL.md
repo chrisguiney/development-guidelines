@@ -1,6 +1,6 @@
 ---
 name: project-management
-description: Rules for tracking internal development work across hosts, sessions and agents in one central tracker (a self-hosted Forgejo or similar), so nothing is dropped - planning repositories for large efforts and repository issues for the rest, one item per outcome with one ID and no ad hoc prefixes, state as scoped labels, what a refined item holds (goal, intent, where the changes land, acceptance criteria, owner, workflow and hand-off plan, release plan, references, dependencies as tracker links), details in item bodies rather than planning files, branch, time tracking, branch deletion after merge or publish, pull requests for review with reviews posted on them, per-agent attribution on every post, posts formatted with headers, short paragraphs and lists, the project manager's duties (digest, alerts, relaying the user's decisions), claim before work, capture every follow-up and finding from an agent hand-back as an item, reconcile items against branches, worktrees and running agents at session start and after each hand-back, questions for the user in one labelled view, done only with evidence, and internal tracker numbers never cited in commits, pull requests, code comments or public documents. Use at session start, before starting or claiming work, when an agent hands back, when a follow-up or open question appears, and before reporting work as finished.
+description: Rules for tracking internal development work across hosts, sessions and agents in one central tracker (a self-hosted Forgejo or similar), so nothing is dropped - planning repositories for large efforts and repository issues for the rest, one item per outcome with one ID and no ad hoc prefixes, state as scoped labels, decomposition until each leaf is junior-sized, with senior roles consulted in planning and roadblocks filed as blocking items, what a refined item holds (goal, intent, where the changes land, acceptance criteria, owner, workflow and hand-off plan, release plan, references, dependencies as tracker links), details in item bodies rather than planning files, branch, time tracking, branch deletion after merge or publish, pull requests for review with reviews posted on them, per-agent attribution on every post, posts formatted with headers, short paragraphs and lists, the project manager's duties (digest, alerts, relaying the user's decisions), claim before work, capture every follow-up and finding from an agent hand-back as an item, reconcile items against branches, worktrees and running agents at session start and after each hand-back, questions for the user in one labelled view, done only with evidence, and internal tracker numbers never cited in commits, pull requests, code comments or public documents. Use at session start, before starting or claiming work, when an agent hands back, when a follow-up or open question appears, and before reporting work as finished.
 ---
 
 # Project management
@@ -45,9 +45,35 @@ Rules for keeping track of internal development work when several hosts, session
 
 - **Keep the state as an exclusive scoped label** (`state/backlog`, `state/ready`, `state/in-progress`, `state/integrating`; Done is closed). Forgejo has no API for project boards, so agents cannot move a card. A label is set with one call and queried from every host. A board, if the user wants one, is a view built from the labels.
 
+## Break work down until a junior can do it
+
+Refinement is decomposition. Its goal is to break a big task into pieces small enough for a junior engineer, a `junior-` tier agent, to do from the item alone. It's better to find the roadblocks and rough edges while planning than midway through writing a change.
+
+- **A leaf is junior-sized** when its body gives everything a junior brief needs (`agent-dispatch`):
+  - every file and symbol to touch;
+  - the order of the edits;
+  - the replacement shape or text where it can be stated;
+  - the check that proves the result, with its expected verdict.
+
+  Nothing is left for the doer to decide.
+- **Split the rest.** An item too big or too open becomes a parent with child items, each one outcome with its own criteria. The parent is blocked by its children. Keep splitting until every leaf is junior-sized.
+- **Consult senior roles in planning, not in the change.** Where a split needs judgment, put that judgment to the right role and tier, with the question it must answer:
+  - `senior-surveyor` for which sites, owners or tests are involved;
+  - `staff-designer` or `principal-designer` for a design choice;
+  - `staff-model-author` for whether a reshape holds.
+
+  Its answer goes into the leaves as facts and lists, so the doer needn't repeat the reasoning.
+- **Make the roadblocks items.** Each one found in planning becomes an item ahead of the work it blocks, linked as a blocker: an unknown, a missing model, a design gap, two rules in conflict, a file another branch is reshaping, a test that can't be written yet. Bring it forward; don't leave it for the doer to hit.
+- **Keep trying when it's hard.** Some work resists being cut to junior size. Before accepting a larger leaf:
+  - try another axis: by file, by step of a model-first sequence, mechanical move apart from reshape, test before fix;
+  - ask the senior role how they would cut it.
+
+  If a leaf must stay above junior, its body says which tier it needs, what judgment is left in it, and what would make it smaller later.
+- **Order the leaves** so each one's inputs exist when it starts: the survey before the list, the model before the code, the move before the reshape.
+
 ## Refined means ready
 
-An item moves to Ready only when a host could claim it and finish it without asking what was meant. Each part is written in the item's body:
+An item moves to Ready only when a host could claim it and finish it without asking what was meant, and, for a leaf, when it is junior-sized or says why not (above). Each part is written in the item's body:
 
 - **Goal:** one or two sentences on the result, readable by someone who has not seen the history.
 - **Intent:** why the work is wanted: the failure, risk or decision it answers, and what it unblocks.

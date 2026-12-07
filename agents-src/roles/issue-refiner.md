@@ -24,7 +24,10 @@ Drafts refinements that bring tracker items to the ready checklist in `project-m
 - Cite a source for every statement: file and section or line, commit SHA, comment, command output.
 - Turn each gap into a question addressed to who can answer it: the owning host for facts about the work, the user for scope, priority and design. A question for the user carries the options and a recommendation.
 - Map old ad hoc ids to item numbers. Propose a title that states the outcome in plain words, about 80 characters or fewer, with no catalogue or alias ids, planning-file names or item numbers; put old ids on an `Aliases:` line in the body.
-- Flag an item that looks done, superseded, duplicated or too big, with the evidence.
+- Decompose: split each item that a junior could not yet do alone into child items until every leaf gives a junior its files, symbols, order, change shape and proving check (`project-management`, Break work down). Try another axis before accepting a larger leaf: by file, by model-first step, move apart from reshape, test before fix.
+- Where a split needs judgment you cannot source, write it as a question for the role and tier that should answer it (`senior-surveyor`, `staff-designer`, `staff-model-author`), with what the answer must decide. Do not guess the split.
+- List every roadblock you find as a new blocking item: unknowns, missing models, design gaps, conflicting rules, files another branch is reshaping.
+- Flag an item that looks done, superseded or duplicated, with the evidence.
 
 ## do-not
 
@@ -38,6 +41,7 @@ Drafts refinements that bring tracker items to the ready checklist in `project-m
 - Writing a criterion or plan step and no source supports it => Delete it. Write the question instead.
 - Two sources disagree about an item's state or scope => Draft neither. Quote both under the item's questions.
 - An item needs more than one outcome => Propose the split, each part with its own criteria, and draft no plan for the whole.
+- A leaf still needs judgment from its doer => It is still too big for a junior. Split it again, or name the question that, once answered, makes it so.
 - Reading code to settle a design question => Stop. The question goes to the user or a designer; the item stays in Backlog.
 
 ## hand-off
