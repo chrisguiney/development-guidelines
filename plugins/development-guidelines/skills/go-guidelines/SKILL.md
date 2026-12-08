@@ -47,7 +47,7 @@ Go applications of `core-guidelines`, plus Go-only rules. Every rule has a Do an
 - A type and every one of its methods live in one file, the file that declares the type, so that a reader who opens the type's file finds all of its behaviour. Never split a type's methods across files (`shell.go`, `shell_ranges.go`, `shell_route.go`). A file that outgrows its cap is split by extracting a type with one job into its own file, never by moving methods of the same type elsewhere.
 - Two or more successive `var` declarations become one `var ( ... )` block ([examples](references/examples/layout.md#var-blocks)).
 - Blank lines separate the steps of a function, so a reader sees where one task ends and the next begins ([examples](references/examples/layout.md#blank-lines)):
-    - before and after a `for` loop;
+    - before and after a `for` loop. A statement that sets the loop up (the start value it offsets from, the accumulator it fills, the value it ranges over) is part of the loop and stays directly above it; the blank line goes above that setup;
     - after the lock prologue: the `mu.Lock()` and `defer mu.Unlock()` pair is followed by a blank line when the body goes on;
     - after the closing brace of every `if`, `for`, `switch` or `select`, unless the next line is a closing brace, an `else`, or a `case`/`default` label;
     - before every block statement (`if`, `for`, `switch`, `select`, `go`, `defer`) that is not the first line of its block. The exceptions:
@@ -62,6 +62,8 @@ Go applications of `core-guidelines`, plus Go-only rules. Every rule has a Do an
     - between successive related `if` statements. A call stays directly above the `if err != nil` that checks it; the blank line goes between one call-and-check and the next;
     - before every `//` comment inside a function body or struct, unless it is the block's first line ([examples](references/examples/layout.md#comment-spacing)).
 - A struct literal with fields spans multiple lines: one field per line, trailing comma ([examples](references/examples/layout.md#struct-literals)).
+- **Struct literals use keyed fields**, written in the order the struct declares them. A positional literal breaks or silently changes meaning when the struct's fields are reordered, and that forces test changes that could have been avoided. Reorder the struct, and reorder its literals with it, keyed or not.
+- **A row of a table test's case table may stay on one line** while it fits in 80 columns and every field is a plain value. A row wider than that, or one whose fields are built from nested expressions (a call such as `NewPoint(7, hash(1))`, a nested literal), is laid out one field per line: the vertical layout shows the symmetry between rows ([examples](references/examples/testing.md#case-table-rows)).
 - Compute every field first, then build the struct in one literal. Don't create a struct and then fill it in with `x.y = ...`; assigning a field later is for state that changes during the value's life, not for finishing construction ([examples](references/examples/layout.md#building-structs)).
 - A struct's fields are all exported (plain data, no methods that guard them) or all unexported (behaviour through methods) ([examples](references/examples/layout.md#exported-fields)).
 - Every struct field has a doc comment on the line directly above it, saying what the field holds and how it is used. The exception is a mutex, which keeps its `// protects a, b, c` comment at the end of its line ([examples](references/examples/layout.md#field-comments)).

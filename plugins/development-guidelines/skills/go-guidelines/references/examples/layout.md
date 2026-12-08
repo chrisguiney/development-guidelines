@@ -398,6 +398,19 @@ Don't:
 e := Entry{Key: key, Value: raw, Written: now}
 ```
 
+### Loop setup
+
+Do: the line that sets the loop up stays with it.
+
+```go
+start := time.Unix(100, 0)
+for _, a := range tc.arrivals {
+	b.NoteArrival(conn(a.port), a.size, start.Add(a.after))
+}
+
+got, ok := b.Measure(conn(tc.from))
+```
+
 ### Building structs
 
 Do: compute every field, then build the value once.

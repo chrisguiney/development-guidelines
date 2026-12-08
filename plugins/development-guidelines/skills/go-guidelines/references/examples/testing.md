@@ -209,3 +209,36 @@ func freePort() int {
 
 srv := NewServer(fmt.Sprintf(":%d", freePort()))
 ```
+
+## Case-table rows
+
+Do: plain values that fit in 80 columns stay on one line, keyed.
+
+```go
+for _, tt := range []struct {
+	n    int
+	noun string
+	want string
+}{
+	{n: 0, noun: "run", want: "0 runs"},
+	{n: 12, noun: "range request", want: "12 range requests"},
+} {
+```
+
+Do: rows built from nested expressions go vertical.
+
+```go
+	{
+		name: "another slot",
+		a:    NewPoint(7, hash(1)),
+		b:    NewPoint(8, hash(1)),
+		want: false,
+	},
+```
+
+Don't: positional rows, which break or change meaning when the struct's fields move.
+
+```go
+	{"another slot", NewPoint(7, hash(1)), NewPoint(8, hash(1)), false},
+```
+
