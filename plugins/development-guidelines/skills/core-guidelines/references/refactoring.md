@@ -22,6 +22,18 @@ Detail for the "Scope of a change" rules in [SKILL.md](../SKILL.md). Language sk
 - A test that probes a lock's implementation (a stack frame of the lock call, a held flag) cannot survive a lock swap. Replace the probe with one of observable state, and keep the expectation.
 - Before swapping instrumentation, give the replacement every label and level the old sites recorded.
 
+## Removing or replacing a lock
+
+A lock that excludes whole operations (held across I/O, a chain of calls or a callback) is often the only thing keeping two code paths from interleaving, and nothing in the code says which. Removing it on the strength of a plan that says it is "no longer needed" breaks whatever it was silently protecting. Gather the evidence first, then let analysis decide.
+
+1. **Inventory.** Every acquisition site with its mode (read or write), the entry points and goroutines that reach it, what each critical section writes, the locks taken and calls made under it, and any wait or I/O under it. Use a static call-graph tool where one exists, and read each site; count by acquisition, not by mention.
+2. **Exclusion table.** One row per pair of operations the lock keeps apart, including an operation paired with itself. For each row, either the invariant that breaks if the two interleave (with the code that relies on it), or the evidence that they share no state. A row nobody can explain is an open question, not a free row.
+3. **Coverage of each row.** Which tests drive the pair concurrently, and which model action pair covers it. A row with neither is a gap to close before the change, not after.
+4. **The replacement covers every row.** Each row maps to the mechanism that keeps it safe afterwards (a turn, a permit, a single owner, a snapshot) or to the proof that the pair is independent. The model shows it: with the old exclusion removed and nothing in its place, each protected row's invariant fails; with the replacement, it holds.
+5. **The change cites the table.** The review checks every row against the diff, and the lock is swapped in one commit, every site of it.
+
+The table lives with the work item that removes the lock, and is updated if the code under the lock changes before the removal lands.
+
 ## Before designing
 
 - Re-read the code at the head you will change. Notes, plans and models cite an older revision, and the code moves under them.

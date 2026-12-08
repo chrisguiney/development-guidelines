@@ -36,6 +36,7 @@ A change either refactors or changes behaviour, never both. Mixed together, a re
 
 - **A commit either moves code unchanged or reshapes it in place, never both.** A move with edits in it cannot be reviewed as a move.
 - Order each stage: move, then model, then reshape. Never redesign while moving. The reshape is finished in the model before its first code commit ([Model first](#model-first)).
+- **Remove or replace a lock only on evidence of what it excludes** ([details](references/refactoring.md#removing-or-replacing-a-lock)). First list every acquisition and every pair of operations it keeps apart, then state the invariant each pair protects, or show that the pair shares no state. The replacement must cover every row: the model fails each row without the replacement and passes with it, and a test drives each pair concurrently.
 - Swap a lock in one commit, every site of it. A half-swapped lock excludes nothing: old sites and new sites no longer exclude each other.
 - Before a reshape: route the tests through one fixtures file, pin every deliberately kept defect with a deterministic test, and port an old type's tests to its replacement before deleting it.
 - Merge the upstream base before each wave of work.
