@@ -8,7 +8,7 @@ A Claude Code plugin with coding guidelines that Claude loads when writing, refa
 | `go-guidelines` | Go code | Go rules, including lifecycle forms, effect unions, injected clocks and Prometheus metrics; Do and Don't examples in topic files under `references/examples/`, indexed by `references/examples.md` |
 | `sql-guidelines` | code that talks to a relational database, in any language | parameters, static query text, bounded reads, transactions, migrations, indexes, NULL, result sets, dialects, generated query code; examples in `references/examples.md` |
 | `shell-guidelines` | shell commands run by an agent, and shell scripts | one command per call, quoting, zsh versus bash, exit status, background runs, macOS versus GNU tools, file edits, git and gh, guards, scratch cleanup, agent commands versus scripts; examples in `references/examples.md` |
-| `tla-guidelines` | TLA+ specs and TLC configs | modelling real code (goroutines, channels, locks), the model-first workflow, trace export and corpus replay, TLC performance and safe runs; examples in `references/examples.md`; coverage matrix and fidelity, reductions, trace corpus and violation triage in `references/` |
+| `tla-guidelines` | TLA+ specs and TLC configs | modelling real code (goroutines, channels, locks), the model-first workflow, trace export and corpus replay, TLC performance and safe runs; helper scripts `check-configs` (run every config through TLC and check each verdict) and `tla-outline` (list a spec's top-level definitions) in `scripts/`; examples in `references/examples.md`; coverage matrix and fidelity, reductions, trace corpus and violation triage in `references/` |
 
 
 ## Install
@@ -44,6 +44,7 @@ plugins/development-guidelines/
     tla-guidelines/SKILL.md
     tla-guidelines/references/examples.md
     tla-guidelines/references/{coverage,reductions,corpus,triage}.md
+    tla-guidelines/scripts/{check-configs,tla-outline,test_scripts.py,testdata/}
 ```
 
 ## Adding a language

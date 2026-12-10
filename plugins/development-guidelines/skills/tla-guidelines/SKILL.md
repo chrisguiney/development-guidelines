@@ -149,6 +149,8 @@ A model's traces, replayed against the code's machines, are a test corpus for th
 
 ## Running TLC safely ([examples](references/examples.md#running-tlc))
 
+Two scripts in this skill, under its base directory, replace a hand-written runner and whole-file reads. `scripts/check-configs [--jobs N] [--workers N] [--record FILE | --compare FILE] PATH...` runs the configs of a model directory through TLC, checks that each `*Bug.cfg` fails on the property its `\* EXPECT:` line names and every other config passes, and prints one line per config (verdict, distinct states, depth, status), never TLC's own output; `--record` before a change and `--compare` after it mark every changed verdict or state count. `scripts/tla-outline FILE.tla` prints each definition with its line range, so read a spec by range, not whole.
+
 - Cap the heap and the direct memory in the repository's TLC wrapper (`-Xmx6g -XX:MaxDirectMemorySize=2g`), not per invocation, so no run can forget it. The JVM defaults to a quarter of RAM; two uncapped TLC runs plus a test suite will exhaust a workstation.
 - Bound concurrent TLC runs machine-wide: one at a time, or a fixed number of slots that start a run only while enough memory is free. The lock or slot file lives at a machine-wide path; a lock in one session's scratch directory serialises nothing against another session.
 - Give the worker count explicitly and divide the cores among the instances running: `auto` for a sole instance, a fixed share otherwise. One worker is never the intent; it is the command-line default.

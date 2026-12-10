@@ -1,0 +1,336 @@
+#!/usr/bin/env python3
+"""Run TLA+ configs through TLC and check each verdict against what it must be.
+
+Usage: scripts/check-configs [--jobs N] [--workers N] [--tlc CMD]
+                             [--timeout SECONDS] [--require-expect]
+                             [--record FILE | --compare FILE] PATH...
+
+PATH is a model directory (every *.cfg in it) or one or more .cfg files.
+
+A config whose name ends in Bug.cfg must fail, on the property named by its
+"\\* EXPECT: <Property>" line ("Deadlock" means a deadlock). Every other
+config must pass. A parse or evaluation error is a broken model and is
+always WRONG. The module is named by a "\\* SPEC: Name.tla" line, else it is
+the .tla file in the directory whose name is the longest prefix of the
+config's name.
+
+TLC is run as --tlc CMD (split like a shell would), else as bin/tlc when the
+current directory has one, else as java -jar "$TLA2TOOLS". Each run has its
+own metadir and temp directory. TLC's output goes to a log file, never to the
+terminal.
+
+Output, one tab-separated line per config:
+    cfg  kind  expect  verdict  distinct  depth  seconds  status  log
+kind is pass or bug; verdict is pass, violated:<Property>, deadlock or error
+(error:timeout after --timeout); status is ok or WRONG. The last line reads
+"N configs: X ok, Y WRONG" (with ", Z changed" under --compare); the exit
+status is 1 if any config is WRONG.
+The first line, "# logs: DIR", names the directory holding every log.
+
+--record FILE writes the lines to FILE. --compare FILE adds a before column
+(distinct states from FILE) after distinct, and CHANGED at the end of a line
+whose verdict differs, or whose distinct states differ when both verdicts are
+pass (a violating run stops early, so its count is not stable). A config not
+in FILE is marked CHANGED with before "-".
+
+A Bug config with no EXPECT line is ok on any violation or deadlock, and its
+expect column is "-"; --require-expect makes it WRONG.
+"""
+import argparse
+import concurrent.futures
+import glob
+import os
+import re
+import shlex
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+SPEC_LINE = re.compile(r"^\\\* *SPEC: *(.*?)\s*$")
+EXPECT_LINE = re.compile(r"^\\\* *EXPECT: *(\S+)")
+VIOLATED = re.compile(
+    r"^Error: (?:Invariant|Action property|Temporal property) (\S+) is violated")
+TEMPORAL_UNNAMED = re.compile(r"^Error: Temporal properties were violated")
+DEADLOCK = re.compile(r"^Error: Deadlock reached")
+DISTINCT = re.compile(r"(\d+) distinct states found")
+DEPTH = re.compile(r"depth of the complete state graph search is (\d+)")
+COMPLETED = "Model checking completed. No error has been found."
+CFG_KEYWORDS = {
+    "SPECIFICATION", "INIT", "NEXT", "CONSTANT", "CONSTANTS", "INVARIANT",
+    "INVARIANTS", "CONSTRAINT", "CONSTRAINTS", "ACTION_CONSTRAINT",
+    "ACTION_CONSTRAINTS", "SYMMETRY", "VIEW", "CHECK_DEADLOCK", "ALIAS",
+    "POSTCONDITION", "TERMINAL", "PROPERTY", "PROPERTIES", "MODEL_VALUES",
+}
+
+running = set()
+running_lock = threading.Lock()
+
+
+def die(msg, code=2):
+    sys.stderr.write("check-configs: %s\n" % msg)
+    sys.exit(code)
+
+
+def read_lines(path):
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        return fh.read().split("\n")
+
+
+def find_module(cfg):
+    """Return the .tla file name for cfg, as scripts/run-model.sh does."""
+    folder = os.path.dirname(os.path.abspath(cfg))
+    name = os.path.basename(cfg)[:-len(".cfg")]
+    for line in read_lines(cfg):
+        m = SPEC_LINE.match(line)
+        if m and m.group(1):
+            return m.group(1)
+    best, best_len = "", 0
+    for tla in sorted(glob.glob(os.path.join(glob.escape(folder), "*.tla"))):
+        base = os.path.basename(tla)[:-len(".tla")]
+        if name.startswith(base) and len(base) > best_len:
+            best, best_len = os.path.basename(tla), len(base)
+    return best or name + ".tla"
+
+
+def find_expect(cfg):
+    for line in read_lines(cfg):
+        m = EXPECT_LINE.match(line)
+        if m:
+            return m.group(1)
+    return ""
+
+
+def cfg_properties(cfg):
+    """Names listed under PROPERTY/PROPERTIES in the cfg, in order."""
+    props, active = [], False
+    for line in read_lines(cfg):
+        line = re.sub(r"\\\*.*$", "", line)
+        words = line.split()
+        if not words:
+            continue
+        if words[0] in CFG_KEYWORDS:
+            active = words[0] in ("PROPERTY", "PROPERTIES")
+            words = words[1:]
+        if active:
+            props.extend(words)
+    return props
+
+
+def default_tlc():
+    local = os.path.join(os.getcwd(), "bin", "tlc")
+    if os.access(local, os.X_OK):
+        return [local]
+    jar = os.environ.get("TLA2TOOLS")
+    if not jar:
+        die("no TLC: pass --tlc CMD, run from a directory with bin/tlc, "
+            "or set TLA2TOOLS to tla2tools.jar")
+    return ["java", "-XX:+UseParallelGC",
+            "-Xmx" + os.environ.get("TLC_HEAP", "6g"),
+            "-XX:MaxDirectMemorySize=" + os.environ.get("TLC_DIRECT_MEM", "2g"),
+            "-jar", os.path.abspath(jar)]
+
+
+def classify(log, returncode, cfg):
+    """Return (verdict, distinct, depth) from TLC's log and exit status."""
+    text = read_lines(log)
+    distinct, depth = "-", "-"
+    for line in text:
+        m = DISTINCT.search(line)
+        if m:
+            distinct = m.group(1)
+        m = DEPTH.search(line)
+        if m:
+            depth = m.group(1)
+    for line in text:
+        m = VIOLATED.match(line)
+        if m:
+            return "violated:" + m.group(1), distinct, depth
+        if DEADLOCK.match(line):
+            return "deadlock", distinct, depth
+        if TEMPORAL_UNNAMED.match(line):
+            props = cfg_properties(cfg)
+            # TLC does not name a violated temporal property; only a config
+            # that checks exactly one leaves no doubt which it was.
+            name = props[0] if len(props) == 1 else "?"
+            return "violated:" + name, distinct, depth
+    if returncode == 0 and COMPLETED in text:
+        return "pass", distinct, depth
+    return "error", distinct, depth
+
+
+def judge(kind, expect, verdict, require_expect):
+    if verdict.startswith("error"):
+        return "WRONG"
+    if kind == "pass":
+        return "ok" if verdict == "pass" else "WRONG"
+    if verdict == "pass":
+        return "WRONG"
+    if not expect:
+        return "WRONG" if require_expect else "ok"
+    if expect == "Deadlock":
+        return "ok" if verdict == "deadlock" else "WRONG"
+    return "ok" if verdict == "violated:" + expect else "WRONG"
+
+
+def run_tlc(cmd, cfg, tla, workers, work, timeout):
+    """Run TLC on one config; return (returncode, timed_out)."""
+    os.makedirs(os.path.join(work, "tmp"))
+    env = dict(os.environ)
+    opts = "-Djava.io.tmpdir=" + os.path.join(work, "tmp")
+    env["JAVA_TOOL_OPTIONS"] = (env.get("JAVA_TOOL_OPTIONS", "") + " " + opts).strip()
+    argv = cmd + ["-workers", workers, "-metadir", os.path.join(work, "meta"),
+                  "-config", os.path.basename(cfg), tla]
+    with open(work + ".log", "wb") as log:
+        proc = subprocess.Popen(
+            argv, cwd=os.path.dirname(os.path.abspath(cfg)), env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+        with running_lock:
+            running.add(proc)
+        try:
+            return proc.wait(timeout=timeout), False
+        except subprocess.TimeoutExpired:
+            kill(proc)
+            return proc.wait(), True
+        finally:
+            with running_lock:
+                running.discard(proc)
+
+
+def kill(proc):
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+
+
+def check_one(index, cfg, args, cmd, logdir):
+    kind = "bug" if cfg.endswith("Bug.cfg") else "pass"
+    expect = find_expect(cfg)
+    tla = find_module(cfg)
+    work = os.path.join(logdir, "%03d" % index)
+    start = time.monotonic()
+    code, timed_out = run_tlc(cmd, cfg, tla, args.workers, work, args.timeout)
+    seconds = "%.1f" % (time.monotonic() - start)
+    log = work + ".log"
+    verdict, distinct, depth = classify(log, code, cfg)
+    if timed_out:
+        verdict = "error:timeout"
+    status = judge(kind, expect if kind == "bug" else "", verdict,
+                   args.require_expect)
+    shown = os.path.relpath(cfg)
+    if shown.startswith(".."):
+        shown = os.path.abspath(cfg)
+    return {"cfg": shown, "kind": kind,
+            "expect": expect if kind == "bug" and expect else "-",
+            "verdict": verdict, "distinct": distinct, "depth": depth,
+            "seconds": seconds, "status": status, "log": log}
+
+
+def collect(paths):
+    cfgs = []
+    for path in paths:
+        if os.path.isdir(path):
+            found = sorted(glob.glob(os.path.join(glob.escape(path), "*.cfg")))
+            if not found:
+                die("no .cfg files in %s" % path)
+            cfgs.extend(found)
+        elif path.endswith(".cfg") and os.path.isfile(path):
+            cfgs.append(path)
+        else:
+            die("not a directory or .cfg file: %s" % path)
+    return cfgs
+
+
+def load_before(path):
+    before = {}
+    for line in read_lines(path):
+        cols = line.split("\t")
+        if len(cols) >= 9:
+            before[cols[0]] = (cols[3], cols[4])
+    return before
+
+
+def render(rec, before):
+    cols = [rec["cfg"], rec["kind"], rec["expect"], rec["verdict"], rec["distinct"]]
+    changed = False
+    if before is not None:
+        old = before.get(rec["cfg"])
+        cols.append(old[1] if old else "-")
+        if old is None or old[0] != rec["verdict"]:
+            changed = True
+        elif rec["verdict"] == "pass" and old[1] != rec["distinct"]:
+            changed = True
+    cols += [rec["depth"], rec["seconds"], rec["status"], rec["log"]]
+    if changed:
+        cols.append("CHANGED")
+    return "\t".join(cols), changed
+
+
+def parse_args():
+    ap = argparse.ArgumentParser(
+        prog="check-configs", description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("paths", nargs="+", metavar="PATH")
+    ap.add_argument("--jobs", type=int, default=1)
+    ap.add_argument("--workers", default="1",
+                    help="TLC -workers value (default 1)")
+    ap.add_argument("--tlc", help="TLC command")
+    ap.add_argument("--timeout", type=float, default=None,
+                    help="seconds allowed per config")
+    ap.add_argument("--require-expect", action="store_true")
+    group = ap.add_mutually_exclusive_group()
+    group.add_argument("--record", metavar="FILE")
+    group.add_argument("--compare", metavar="FILE")
+    args = ap.parse_args()
+    if args.jobs < 1:
+        die("--jobs must be at least 1")
+    return args
+
+
+def main():
+    args = parse_args()
+    cmd = shlex.split(args.tlc) if args.tlc else default_tlc()
+    cfgs = collect(args.paths)
+    before = load_before(args.compare) if args.compare else None
+    logdir = tempfile.mkdtemp(prefix="check-configs.")
+    print("# logs: " + logdir, flush=True)
+
+    def stop(_sig, _frame):
+        with running_lock:
+            for proc in list(running):
+                kill(proc)
+        os._exit(130)
+
+    signal.signal(signal.SIGINT, stop)
+    signal.signal(signal.SIGTERM, stop)
+
+    recs, wrong, changed_count, lines = [], 0, 0, []
+    with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
+        futures = [pool.submit(check_one, i, cfg, args, cmd, logdir)
+                   for i, cfg in enumerate(cfgs)]
+        for fut in futures:
+            rec = fut.result()
+            line, changed = render(rec, before)
+            print(line, flush=True)
+            recs.append(rec)
+            lines.append("\t".join(
+                rec[k] for k in ("cfg", "kind", "expect", "verdict", "distinct",
+                                 "depth", "seconds", "status", "log")))
+            wrong += rec["status"] == "WRONG"
+            changed_count += changed
+    summary = "%d configs: %d ok, %d WRONG" % (len(recs), len(recs) - wrong, wrong)
+    if before is not None:
+        summary += ", %d changed" % changed_count
+    print(summary, flush=True)
+    if args.record:
+        with open(args.record, "w", encoding="utf-8") as fh:
+            fh.write("\n".join(lines) + "\n")
+    return 1 if wrong else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
