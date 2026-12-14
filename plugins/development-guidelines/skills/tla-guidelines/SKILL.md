@@ -141,6 +141,8 @@ Each formula has a header comment: prose, then tags, laid out like a javadoc blo
 - **`@used-by` says where the formula is called.**
 - **Tags are grouped, with a blank comment line between groups.** Within a group, the descriptions line up in one column.
 - **Sub-expressions get no inline comments.** Their meaning belongs in the header.
+- **Every annotation goes on its own comment line.** `@type`, every other tag, and tool annotations such as Apalache's `@type:` never share a line with code, with prose, or with another tag. A tag's description may wrap onto continuation lines, but the next tag starts a new line.
+- **A boxed comment closes in one column.** In a `(*** ... ***)` box, every line's closing `*)` lines up with the end of the top and bottom rules. Pad each line with spaces up to that column, and never let one line close early or run past it. When a line is too long for the box, wrap it, and keep the frame the same width.
 
 Decomposing changes no verdict and, when it is a pure rename-and-split, no state count. If either moves, a clause changed too, and the change needs its own explanation ([verdicts](references/examples.md#verdicts)).
 

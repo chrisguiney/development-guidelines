@@ -754,6 +754,45 @@ Don't: a formula with no `@used-by`, so the reader cannot tell whether it is sti
 ApplyEffect(p) == ...
 ```
 
+Do: each annotation on its own comment line.
+
+```tla
+\* IsRoundEnd(o): the answer closes the round the machine is on.
+\*
+\* @type predicate
+\*
+\* @param o the answer being checked
+IsRoundEnd(o) == ...
+```
+
+Don't: an annotation sharing a line with prose, with code, or with another tag.
+
+```tla
+\* IsRoundEnd(o): the answer closes the round the machine is on. @type predicate
+\* @param o the answer being checked @used-by Settle
+IsRoundEnd(o) == ... \* @type predicate
+```
+
+Do: a box whose closing `*)` lines up on every line, with each line padded to the frame.
+
+```tla
+(***************************************************************************)
+(* Models dingo node.go at a0d5b50a4.                                      *)
+(*   StartWriter   node.go:1397  indexer writer started under the gate     *)
+(*   FailLater     node.go:1412  a later startup step returns an error     *)
+(***************************************************************************)
+```
+
+Don't: lines that close early or run past the frame.
+
+```tla
+(***************************************************************************)
+(* Models dingo node.go at a0d5b50a4. *)
+(*   StartWriter   node.go:1397  indexer writer started under the gate     *)
+(*   FailLater     node.go:1412  a later startup step returns an error, which rolls back *)
+(***************************************************************************)
+```
+
 ### Module header
 
 Do: define the module's terms once, before the definitions, and use them in that sense everywhere.
