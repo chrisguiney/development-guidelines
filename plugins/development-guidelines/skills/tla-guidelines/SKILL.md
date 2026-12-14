@@ -13,6 +13,7 @@ The sections cover:
 - traceability: pinned commits, per-action line references, the DRIFT log;
 - coverage and fidelity: inventory of unmodelled code, the coverage matrix, five fidelity levels, row audits;
 - concurrency, not just state: goroutines, channels (capacity, blocking, close, `select` with `default`), mutexes, wait groups, handles and `Close`, timers and context cancellation;
+- formulas: named predicates and sub-formulas, one action per branch, and a full frame on every action;
 - deadlock and liveness checked without masks, with deliberate fairness, and bounded queues;
 - composition through refinement and interface specs;
 - TLC performance: workers, small configs, symmetry soundness, split safety and liveness configs, atomicity, construct-don't-filter, justified views;
@@ -82,6 +83,66 @@ Model first is the default for stateful code: a new design, a refactor and a def
 - Context cancellation is a flag every blocked step can observe; a step that cannot observe it is a step that can block forever. Observing it does not end a handle at once: a holder that sees the flag may still finish its in-flight step, then ends, so `Close` waits on the holders' `End`, not on the flag ([examples](references/examples.md#cancellation)).
 - Bound every queue as the code bounds it. An unbounded model queue hides the deadlock where a lock is held across a send to a full queue ([examples](references/examples.md#bounded-queues)).
 - Use one shared module for the language's primitives (channel, mutex, wait group, once, timer) so every spec names them the same way and specs can be composed.
+
+## Formulas and predicates ([examples](references/examples.md#formulas))
+
+A long formula hides its mistakes in its clauses. Decompose it until each named part can be read and checked on its own, and say what each part means in words a reader can follow.
+
+### Types
+
+- **Every formula has an `@type` tag: `predicate`, `fact`, `init` or `step`.** A `predicate` is a condition that is true or false and primes nothing. A `fact` is a value that describes something and primes nothing. An `init` constrains the initial state and primes nothing. A `step` relates the current state to the next and primes at least one variable. A formula that calls a step is a step.
+- **A predicate, fact or init contains no primed variable, and a step contains one.** A mechanical check verifies this, so the tag can be trusted.
+- **The name follows the type.** A predicate starts with `Is`. A fact is a noun phrase. A step is a verb.
+
+### Structure
+
+- **Name the guard.** An action opens with the condition under which the step may run. That is a state predicate: it reads the state and primes nothing.
+- **Name each fact about an input** that the action uses more than once, as a predicate of that input.
+- **Name each value built from parts** (a record, a list, a bookkeeping value) as an operator. It takes the old value as a parameter and never primes a variable.
+- **Keep the action to its shape**: the guard, the primed assignments and the frame. The right side of a primed assignment is one operator call or one field.
+- **A step sets its variables itself.** Each primed assignment takes its value from a fact or a predicate, so every primed variable is visible in the step that sets it. A step never calls another step to set variables.
+- **A choice among values is a `CASE` in a fact.** The step reads the fact, and the step itself is one flat conjunction.
+- **The `\E` over a set of outcomes or entries stays in the step.** It is the choice the model explores.
+- **A step may dispatch to another step by name only when it sets no variables itself,** as `Next` and `CommandSteps` do.
+- **Every action that primes a variable states its frame.** An `UNCHANGED` names each variable the step does not set. A variable missing from both sides is free to change on that step. A long frame is defined once, as a `vars`-style tuple, and checked to name every variable.
+- **A condition the code tests in two places is one named predicate,** not two copies that can drift apart.
+- **Stop where a name adds nothing.** A two-clause formula reads well inline.
+
+### Layout
+
+- **Records are multi-line.** A record with more than one field puts one field on each line.
+- **No conditional inside a record.** A field value is a name, a field access or an operator call. A conditional moves into its own formula, and the record uses that formula.
+- **Conditionals are multi-line.** `THEN` and `ELSE` each start a line, and each `CASE` arm gets its own line. A conditional stays on one line only when it fits on one line.
+- **No nested conditionals.** A conditional inside another becomes sub-formulas, each one condition or one choice.
+
+### Names
+
+- **Spell names out.** No abbreviations, except those the code already uses. `GhostAfter`, not `GhAfter`; `InitialMachine`, not `M0`.
+- **Predicates that are true or false start with `Is`.** `IsStaleAnswer(f)`, not `Stale(f)`.
+- **Actions are verbs.** `ExecuteFeedback(p)` acts on the machine.
+- **Values are noun phrases, stated as facts.** `ViolatedGuardName(f, o)`, `FeedbackRecord(f, o)`.
+- **A value that describes one step ends in `Record`,** named for what it describes: `FeedbackRecord`, `CommandRecord`.
+- **A value derived from a variable's previous value is prefixed `Successor`.** `SuccessorGhost(g, f)` is the ghost after `f`; `SuccessorQueue(s, j, effects)` is the queue after the step. A value that does not read the previous value takes no `Successor` prefix.
+- **A one-letter parameter is allowed only where its natural name is a state variable.** A parameter that stands for the machine is `s`, not `m`, because a parameter named `m` would hide the state variable `m`. The `@param` line says that `s` is the machine. Record fields may share the letter, since TLA+ keeps them apart from variables.
+- **Name for meaning, in the code's vocabulary.** `ExecuteFeedback`, not `Feed`, because the code calls the input feedback.
+- **The module header defines its terms once.** Words such as run, queue, feedback, outcome, guard, ghost, stale, batch and successor get one definition each, and every comment uses them in that sense.
+
+### Comments
+
+Each formula has a header comment: prose, then tags, laid out like a javadoc block.
+
+- **Tags come in one fixed order: `@type`, `@literal`, `@param`, `@local`, `@reads`, `@next`, `@uses`, `@used-by`.** The `@type` tag is always the first tag, directly after the prose. Each kind of tag is one group, and a blank comment line separates groups.
+
+- **The prose says what the formula means to the design**: why its clauses exist, what the step does, and what breaks without them. It does not restate the clauses.
+- **`@literal` reads the formula aloud, as one person would to another.** It is a bulleted list that follows the formula's structure. Each `/\` conjunct is a bullet at its level, and an `\E` or `\/` opens a nested list of its branches. Spell out the quantifiers and connectives: "there exists one `o` in `FeedOuts(f)` such that", "and".
+- **Each parameter has its own `@param` line** saying what it is and how the formula uses it.
+- **Each value read from state or from another formula has its own line:** `@reads` for state, `@uses` for operators.
+- **Each `@local` binding and each `@next` primed variable has its own line.** For a `\E` binding, say what each field of the element means and what the choice covers.
+- **`@used-by` says where the formula is called.**
+- **Tags are grouped, with a blank comment line between groups.** Within a group, the descriptions line up in one column.
+- **Sub-expressions get no inline comments.** Their meaning belongs in the header.
+
+Decomposing changes no verdict and, when it is a pure rename-and-split, no state count. If either moves, a clause changed too, and the change needs its own explanation ([verdicts](references/examples.md#verdicts)).
 
 ## Deadlock and liveness ([examples](references/examples.md#deadlock))
 

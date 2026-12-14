@@ -253,6 +253,531 @@ Do: `Cap["sendQueue"] = 80` as in the code, or a small constant that still lets 
 
 Don't: `Cap["sendQueue"] = Infinity`, or a sequence with no capacity check.
 
+## Formulas
+
+### Types
+
+Do: the tag says what the formula is, and the name follows from it.
+
+```tla
+\* @type predicate
+IsStaleAnswer(f) == f.k \in Ladder /\ f.g # m.dg
+
+\* @type fact
+FeedbackRecord(f, o) == [err |-> o.x, changed |-> o.s # m, k |-> f.k]
+
+\* @type step
+ExecuteFeedback(p) == ...
+```
+
+Don't: a predicate that primes a variable, or a step tagged as a predicate.
+
+```tla
+\* @type predicate
+IsStaleAnswer(f) == /\ f.k \in Ladder
+                    /\ m' = [m EXCEPT !.dl = "spent"]
+```
+
+Don't: a predicate that calls a step. Calling a step primes the variables it sets, so the caller is a step too.
+
+```tla
+\* @type predicate
+IsBusy(w) == Take(w)
+```
+
+### Action shape
+
+Do: the guard comes first, then the primed assignments, then the frame. The right side of each assignment is one call or one field.
+
+```tla
+Take(w) == /\ pc[w] = "idle"
+           /\ CanTake(w)
+           /\ inflight' = SuccessorInflight(inflight, queue)
+           /\ queue'    = Tail(queue)
+           /\ pc'       = [pc EXCEPT ![w] = "busy"]
+           /\ UNCHANGED <<closed, paused>>
+```
+
+Don't: the guard and the value built inline, so the reader cannot see what the step does without reading every clause.
+
+```tla
+Take(w) == /\ pc[w] = "idle"
+           /\ Len(inflight) < Cap /\ queue # <<>> /\ ~paused
+           /\ inflight' = Append(inflight, Head(queue))
+           /\ queue'    = Tail(queue)
+           /\ pc'       = [pc EXCEPT ![w] = "busy"]
+           /\ UNCHANGED <<closed, paused>>
+```
+
+Do: a long frame is defined once and checked to name every variable.
+
+```tla
+OtherState == <<queue, inflight, closed, paused>>
+
+Idle(w) == /\ pc[w] = "idle"
+           /\ pc' = [pc EXCEPT ![w] = "busy"]
+           /\ UNCHANGED OtherState
+```
+
+Don't: the same long list copied into every action, where one copy later drops a variable.
+
+```tla
+Idle(w)  == /\ pc[w] = "idle"
+            /\ pc' = [pc EXCEPT ![w] = "busy"]
+            /\ UNCHANGED <<queue, inflight, closed, paused>>
+
+Drain(w) == /\ pc[w] = "busy"
+            /\ pc' = [pc EXCEPT ![w] = "idle"]
+            /\ UNCHANGED <<queue, inflight, closed>>
+```
+
+Do: a two-clause formula stays inline, since a name would add nothing.
+
+```tla
+Close == /\ ~closed
+         /\ closed' = TRUE
+         /\ UNCHANGED <<queue, inflight, paused>>
+```
+
+Don't: a one-clause operator, named once, used once, where the name adds nothing.
+
+```tla
+IsNotClosed == ~closed
+
+Close == /\ IsNotClosed
+         /\ closed' = TRUE
+         /\ UNCHANGED <<queue, inflight, paused>>
+```
+
+Do: `Next` dispatches to steps by name, because it sets no variables of its own.
+
+```tla
+Next == \E w \in Workers : Take(w) \/ Idle(w)
+```
+
+### Frame
+
+Do: every branch names its frame.
+
+```tla
+Finish(w) == /\ pc[w] = "idle"
+             /\ Drained
+             /\ pc' = [pc EXCEPT ![w] = "done"]
+             /\ UNCHANGED <<queue, inflight, closed, paused>>
+```
+
+Don't: an `ELSE` branch that never names `closed`, so TLC may change it on that step.
+
+```tla
+Dispatch(w) ==
+    /\ pc[w] = "idle"
+    /\ IF queue # <<>> /\ Len(inflight) < Cap /\ ~paused
+          THEN /\ inflight' = Append(inflight, Head(queue))
+               /\ queue'    = Tail(queue)
+               /\ pc'       = [pc EXCEPT ![w] = "busy"]
+               /\ UNCHANGED closed
+          ELSE /\ closed /\ queue = <<>>
+               /\ pc' = [pc EXCEPT ![w] = "done"]
+               /\ UNCHANGED <<queue, inflight>>
+    /\ UNCHANGED paused
+```
+
+`closed'` is unconstrained in the `ELSE` branch.
+
+### Guards and predicates
+
+Do: a guard shared by two actions is one named predicate.
+
+```tla
+CanSend(ch) == ~closed[ch] /\ Len(buf[ch]) < Cap[ch]
+
+Send(ch, v) == /\ CanSend(ch)
+               /\ buf' = [buf EXCEPT ![ch] = Append(@, v)]
+               /\ UNCHANGED <<closed, panicked>>
+```
+
+Don't: the same guard copied into each action, where the copies drift apart.
+
+```tla
+Send(ch, v)       == /\ ~closed[ch] /\ Len(buf[ch]) < Cap[ch]
+                     /\ buf' = [buf EXCEPT ![ch] = Append(@, v)]
+                     /\ UNCHANGED <<closed, panicked>>
+
+SelectSend(ch, v) == /\ ~closed[ch] /\ Len(buf[ch]) < Cap[ch]
+                     /\ buf' = [buf EXCEPT ![ch] = Append(@, v)]
+                     /\ UNCHANGED <<closed, panicked>>
+```
+
+### Facts about inputs and built values
+
+Do: a fact about an input that an action uses more than once is a predicate of that input.
+
+```tla
+IsRoundEnd(o) == o.k = "End" /\ o.s = m.dg
+
+Settle(o) == /\ IsRoundEnd(o)
+             /\ m' = [m EXCEPT !.dl = "spent"]
+             /\ UNCHANGED <<q, res>>
+
+Retire(o) == /\ IsRoundEnd(o)
+             /\ q' = [q EXCEPT ![o.p] = Tail(@)]
+             /\ UNCHANGED <<m, res>>
+```
+
+Don't: the same test copied into each action, where it drifts apart.
+
+```tla
+Settle(o) == /\ o.k = "End" /\ o.s = m.dg
+             /\ m' = [m EXCEPT !.dl = "spent"]
+             /\ UNCHANGED <<q, res>>
+
+Retire(o) == /\ o.k = "End" /\ o.s # m.dg
+             /\ q' = [q EXCEPT ![o.p] = Tail(@)]
+             /\ UNCHANGED <<m, res>>
+```
+
+Do: a value built from parts is an operator that takes the old value as a parameter and primes nothing.
+
+```tla
+SuccessorQueue(qp, a) == JoinQueue(WithoutEntry(qp, 1), a)
+
+Answer(p, a) == /\ q' = [q EXCEPT ![p] = SuccessorQueue(q[p], a)]
+                /\ UNCHANGED <<m, res>>
+```
+
+Don't: the same value built inside the step, so the rule for the queue can only be read there and cannot be reused.
+
+```tla
+Answer(p, a) == /\ q' = [q EXCEPT ![p] = JoinQueue(WithoutEntry(q[p], 1), a)]
+                /\ UNCHANGED <<m, res>>
+```
+
+### Branches and outcomes
+
+Do: a choice among values is a `CASE` in a fact, and the step reads it.
+
+```tla
+TakenPosition(w) ==
+    CASE HasWork /\ HasRoom /\ Accepting -> Len(inflight) + 1
+      [] OTHER                              -> 0
+
+Take(w) == /\ pc[w] = "idle"
+           /\ TakenPosition(w) # 0
+           /\ inflight' = Append(inflight, Head(queue))
+           /\ queue'    = Tail(queue)
+           /\ pc'       = [pc EXCEPT ![w] = "busy"]
+           /\ UNCHANGED <<closed, paused>>
+```
+
+Do: a choice among possible answers is a `\E` over the set of outcomes, in the step.
+
+```tla
+ExecuteFeedback(p) ==
+    /\ IsFeedbackAtHead(p)
+    /\ \E o \in FeedbackOutcomes(f) :
+         /\ m' = o.s
+         /\ ref' = FeedbackRecord(f, o)
+```
+
+Don't: a step that calls another step to set its variables, so the primed variables are hidden in the callee.
+
+```tla
+Dispatch(w) == Take(w) \/ Finish(w)
+
+Take(w)   == ...                   \* sets inflight, queue and pc
+Finish(w) == ...                   \* sets pc
+```
+
+Don't: the same choice as nested `IF`s in the step, with each branch's frame written by hand.
+
+```tla
+Dispatch(w) ==
+    /\ pc[w] = "idle"
+    /\ IF queue # <<>> /\ Len(inflight) < Cap /\ ~paused
+          THEN /\ inflight' = Append(inflight, Head(queue))
+               /\ queue'    = Tail(queue)
+               /\ UNCHANGED closed
+          ELSE /\ closed /\ queue = <<>>
+               /\ UNCHANGED <<queue, inflight>>
+    /\ UNCHANGED paused
+```
+
+### Records
+
+Do: a multi-line record whose fields are names or operator calls.
+
+```tla
+FeedbackRecord(f, o) ==
+    [err     |-> o.x,
+     changed |-> o.s # m,
+     k       |-> f.k,
+     x       |-> ViolatedGuardName(f, o)]
+```
+
+Don't: a conditional inside a one-line record.
+
+```tla
+FeedbackRecord(f, o) == [err |-> o.x, x |-> CASE stale -> "stale" [] OTHER -> "none"]
+```
+
+Do: a conditional moves into its own formula, and the record uses that formula.
+
+```tla
+StaleKind(f) ==
+    CASE IsStaleAnswer(f) -> "stale"
+      [] OTHER            -> "none"
+
+FeedbackRecord(f, o) ==
+    [err     |-> o.x,
+     k       |-> f.k,
+     x       |-> StaleKind(f)]
+```
+
+### Conditionals
+
+Do: multi-line, with the sub-formulas named.
+
+```tla
+ResolveAfter(g, f) ==
+    IF f.k # "Resolve"
+    THEN g.rs
+    ELSE ResolveOutcome(g, f)
+
+ResolveOutcome(g, f) ==
+    CASE ~IsStale(f) -> "fresh"
+      [] g.lost      -> "lost"
+      [] OTHER       -> "stale"
+```
+
+Don't: a nested conditional on one line.
+
+```tla
+ResolveAfter(g, f) == IF f.k # "Resolve" THEN g.rs ELSE CASE ~IsStale(f) -> "fresh" [] g.lost -> "lost" [] OTHER -> "stale"
+```
+
+Do: a conditional that fits on one line stays on one line.
+
+```tla
+Flag(o) == IF o.k = "End" THEN TRUE ELSE FALSE
+```
+
+### Names
+
+Do: full words, predicates that start with `Is`, actions as verbs, values as facts, and the `Successor` and `Record` conventions.
+
+```tla
+InitialMachine == [cont |-> FALSE, on |-> FALSE]
+IsStaleAnswer(f) == f.k \in Ladder /\ f.g # m.dg
+ExecuteFeedback(p) == ...
+SuccessorGhost(g, f) == ...
+FeedbackRecord(f, o) == ...
+```
+
+Don't: abbreviations, a predicate without `Is`, a name that says nothing about the step, and a value that is not derived from the variable's previous value but still carries `Successor`.
+
+```tla
+M0 == [cont |-> FALSE, on |-> FALSE]
+Stale(f) == f.k \in Ladder /\ f.g # m.dg
+Feed(p) == ...
+GhAfter(gh, f) == ...
+SuccessorFeedbackRecord(f, o) == ...
+```
+
+Do: `s` names the machine, a one-letter parameter that is allowed because `m` is a state variable.
+
+```tla
+\* @param s the machine: the coordinator's state record
+BatchStarted(s) == s.on
+```
+
+Don't: `m` as the parameter, which hides the state variable `m` in the same formula.
+
+```tla
+BatchStarted(m) == m.on
+```
+
+Do: name the step for what the code does: `ExecuteFeedback`, because the code calls the input feedback.
+
+```tla
+ExecuteFeedback(p) == ...
+```
+
+Don't: a name that does not say what happens, so a reader has to ask "what is being fed?".
+
+```tla
+Feed(p) == ...
+```
+
+### Comments
+
+### Tag order
+
+Do: `@type` first, then the other tags in the fixed order.
+
+```tla
+\* IsStaleAnswer(f): the answer was asked under a deadline that has since moved.
+\*
+\* @type predicate
+\*
+\* @param f a queue entry
+\*
+\* @reads f.k the kind
+\*
+\* @used-by FeedbackOutcomes
+```
+
+Don't: `@type` after the other tags.
+
+```tla
+\* IsStaleAnswer(f): the answer was asked under a deadline that has since moved.
+\*
+\* @param f a queue entry
+\*
+\* @used-by FeedbackOutcomes
+\*
+\* @type predicate
+```
+
+
+Do: the prose says what the formula means to the design, `@literal` reads it aloud as a bulleted list, and each parameter, read, local and primed variable has its own tag.
+
+```tla
+\* IsStaleAnswer(f): the answer was asked under a deadline that has since moved,
+\* so it describes a situation that no longer holds. Stale answers must change nothing.
+\*
+\* @literal IsStaleAnswer(f) holds when:
+\*   - f is in the expiry ladder, and
+\*   - the generation f was asked under is not the deadline's current generation.
+\*
+\* @param f a queue entry
+\*
+\* @reads f.k   whether the answer belongs to the expiry ladder
+\* @reads f.g   the deadline generation it was asked under
+\* @reads m.dg  the deadline generation now
+\*
+\* @used-by FeedbackOutcomes, IsStaleAnswerViolating, FeedbackRecord, ResolveVerdict
+```
+
+Don't: the literal reading in the prose, with no tag and no structure.
+
+```tla
+\* IsStaleAnswer(f) is true when f.k is in Ladder and f.g is not equal to m.dg.
+```
+
+Don't: tags with unaligned descriptions, or with no blank line between groups.
+
+```tla
+\* @reads f.k whether the answer belongs to the expiry ladder
+\* @reads f.g the deadline generation it was asked under
+\* @reads m.dg the deadline generation now
+```
+
+Do: the same tags, aligned.
+
+```tla
+\* @reads f.k   whether the answer belongs to the expiry ladder
+\* @reads f.g   the deadline generation it was asked under
+\* @reads m.dg  the deadline generation now
+```
+
+### Comment content
+
+Do: the explanation lives in the header, and the body has no inline comments.
+
+```tla
+\* IsRoundEnd(o): the answer closes the round the machine is on.
+\*
+\* @type predicate
+\*
+\* @literal IsRoundEnd(o) holds when o.k is "End" and o.s is the current deadline
+\*          generation.
+\*
+\* @param o the answer being checked
+\*
+\* @reads m.dg  the deadline generation now
+\*
+\* @used-by Settle, Retire
+IsRoundEnd(o) ==
+    /\ o.k = "End"
+    /\ o.s = m.dg
+```
+
+Don't: a comment on each clause, which is noise inside the definition and repeats what the header says.
+
+```tla
+IsRoundEnd(o) ==
+    /\ o.k = "End"       \* the answer is the end of a round
+    /\ o.s = m.dg        \* and it is the current generation
+```
+
+Do: each parameter has its own `@param` line, and each operator read has its own `@uses` line.
+
+```tla
+\* @param p the caller applying its head effect
+\* @param a one set of entries that the effect's answers queue
+\*
+\* @uses SuccessorQueue, AnswerEntries
+```
+
+Don't: two parameters on one `@param` line.
+
+```tla
+\* @param p, a the caller and the answer
+```
+
+Do: each `@next` and `@local` binding has its own line.
+
+```tla
+\* @local e the head entry of p's queue
+\*
+\* @next q'      the queue of p, with e removed and a joined
+\* @next res'    the result of p, after the effect
+\* @next shared' the shell's shared result, after the effect
+```
+
+Don't: two primed variables on one `@next` line, so the reader cannot tell which description covers which variable.
+
+```tla
+\* @next q' and res' the queue and the result, after the effect
+```
+
+Do: every formula says where it is called.
+
+```tla
+\* @used-by Next
+ApplyEffect(p) == ...
+```
+
+Don't: a formula with no `@used-by`, so the reader cannot tell whether it is still used.
+
+```tla
+ApplyEffect(p) == ...
+```
+
+### Module header
+
+Do: define the module's terms once, before the definitions, and use them in that sense everywhere.
+
+```tla
+\* run: one caller's sequence of work on the coordinator, from a command until
+\*      its queue is empty.
+\*
+\* ghost: bookkeeping a run keeps for the checks. The machine never reads it.
+```
+
+Don't: use "ghost" for a variable the machine reads, or leave a term undefined.
+
+### Decomposition and verdicts
+
+Do: after a decomposition, run every config and compare each verdict and passing state count with the original.
+
+```text
+BlockFetchCommands.cfg   pass  distinct 7743   (before 7743)
+BlockFetchCommandsX.cfg  bug   violated:Y     (before violated:Y)
+```
+
+Don't: call a decomposition behaviour-preserving without the comparison. A clause rewritten during the split can drop a guard, and the passing configs then show a different state count. A Bug config that starts passing means the split removed the behaviour the bug needs.
+
 ## Deadlock
 
 Do: keep the check on and name what the code waits for.
