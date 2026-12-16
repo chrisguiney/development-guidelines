@@ -612,7 +612,7 @@ Feed(p) == ...
 
 ### Tag order
 
-Do: `@type` first, then the other tags in the fixed order.
+Do: `@type` first, with a blank comment line above it, then the other tags in the fixed order.
 
 ```tla
 \* IsStaleAnswer(f): the answer was asked under a deadline that has since moved.
@@ -624,6 +624,13 @@ Do: `@type` first, then the other tags in the fixed order.
 \* @reads f.k the kind
 \*
 \* @used-by FeedbackOutcomes
+```
+
+Don't: `@type` directly under the prose.
+
+```tla
+\* IsStaleAnswer(f): the answer was asked under a deadline that has since moved.
+\* @type predicate
 ```
 
 Don't: `@type` after the other tags.

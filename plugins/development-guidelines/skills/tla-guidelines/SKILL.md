@@ -131,7 +131,7 @@ A long formula hides its mistakes in its clauses. Decompose it until each named 
 
 Each formula has a header comment: prose, then tags, laid out like a javadoc block.
 
-- **Tags come in one fixed order: `@type`, `@literal`, `@param`, `@local`, `@reads`, `@next`, `@uses`, `@used-by`.** The `@type` tag is always the first tag, directly after the prose. Each kind of tag is one group, and a blank comment line separates groups.
+- **Tags come in one fixed order: `@type`, `@literal`, `@param`, `@local`, `@reads`, `@next`, `@uses`, `@used-by`.** The `@type` tag is always the first tag. A blank comment line goes above it, so the tags stand apart from the prose. Each kind of tag is one group, and a blank comment line separates groups.
 
 - **The prose says what the formula means to the design**: why its clauses exist, what the step does, and what breaks without them. It does not restate the clauses.
 - **`@literal` reads the formula aloud, as one person would to another.** It is a bulleted list that follows the formula's structure. Each `/\` conjunct is a bullet at its level, and an `\E` or `\/` opens a nested list of its branches. Spell out the quantifiers and connectives: "there exists one `o` in `FeedOuts(f)` such that", "and".
