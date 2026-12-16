@@ -268,6 +268,9 @@ FeedbackRecord(f, o) == [err |-> o.x, changed |-> o.s # m, k |-> f.k]
 
 \* @type step
 ExecuteFeedback(p) == ...
+
+\* @type temporal
+Spec == Init /\ [][Next]_vars /\ WF_vars(Next)
 ```
 
 Don't: a predicate that primes a variable, or a step tagged as a predicate.

@@ -90,8 +90,8 @@ A long formula hides its mistakes in its clauses. Decompose it until each named 
 
 ### Types
 
-- **Every formula has an `@type` tag: `predicate`, `fact`, `init` or `step`.** A `predicate` is a condition that is true or false and primes nothing. A `fact` is a value that describes something and primes nothing. An `init` constrains the initial state and primes nothing. A `step` relates the current state to the next and primes at least one variable. A formula that calls a step is a step.
-- **A predicate, fact or init contains no primed variable, and a step contains one.** A mechanical check verifies this, so the tag can be trusted.
+- **Every formula has an `@type` tag: `predicate`, `fact`, `init`, `step` or `temporal`.** A `predicate` is a condition that is true or false and primes nothing. A `fact` is a value that describes something and primes nothing. An `init` constrains the initial state and primes nothing. A `step` relates the current state to the next and primes at least one variable. A formula that calls a step is a step, unless it is temporal. A `temporal` formula speaks about whole behaviours, with `[]`, `<>`, `~>`, `WF` or `SF`: `Spec`, the fairness conditions, and the liveness and action properties.
+- **A predicate, fact or init contains no primed variable, and a step contains one.** A temporal formula may contain either, because it can hold an action such as `[Next]_vars`. A mechanical check verifies this, so the tag can be trusted.
 - **The name follows the type.** A predicate starts with `Is`. A fact is a noun phrase. A step is a verb.
 
 ### Structure
