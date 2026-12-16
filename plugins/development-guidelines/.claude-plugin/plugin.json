@@ -1,6 +1,6 @@
 {
   "name": "development-guidelines",
-  "version": "0.36.0",
+  "version": "0.37.0",
   "description": "Core development rules and per-language coding guidelines (Go, SQL, shell and TLA+).",
   "author": {
     "name": "chrisguiney"
