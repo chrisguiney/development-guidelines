@@ -179,7 +179,10 @@ State count dominates run time: shrinking the state space usually buys 10x, spee
 - Construct the set you need; don't generate a large set and filter it ([examples](references/examples.md#construct-dont-filter)).
 - A `VIEW` or state constraint that drops states can hide bugs. Use one only when the dropped part is provably irrelevant, and say why in the cfg ([examples](references/examples.md#views)).
 - **Bind a value once in an action that has fairness.** TLC evaluates `ENABLED` for each fairness condition, and there it recomputes a `LET` value or an operator argument at every use. A value read several times, or a chain of `LET`s that use each other, multiplies the cost of every step. In the action, write `\E v \in {expr} : ...` in place of `LET v == expr IN ...` ([examples](references/examples.md#bind-once)).
-- **Compare states per minute, not only state counts,** after a change to a spec with liveness configs. A slower spec gives the same verdicts and counts, so only the rate shows it. If a run is ten times slower than its recorded rate, find the commit that slowed it before you shrink the model.
+- **Compare distinct states per minute per worker, not only state counts,** after a change to a spec with liveness configs. A slower spec gives the same verdicts and counts, so only the rate shows it. If a run is ten times slower than its recorded rate, find the commit that slowed it before you shrink the model.
+  - Divide by the run's `-workers` count, which TLC prints at the start of its log, because runs often use different counts. Record the count with the rate.
+  - The division is only an estimate: workers share the machine, and more workers than free cores lowers each one's rate. For a before-and-after timing, use the same machine, worker count, TLC version and time limit.
+  - To tell a costly liveness check from a costly model, time the same config with its fairness and temporal properties removed.
 - Profile before tuning: TLC's profiler shows which actions and expressions cost the most.
 - After any optimisation, every verdict is unchanged ([examples](references/examples.md#verdicts)).
 
