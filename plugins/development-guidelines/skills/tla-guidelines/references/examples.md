@@ -1015,7 +1015,8 @@ Do: name the property a Bug config must violate, and which kind of Bug config it
 \* PoolCloseNoWaitBug.cfg
 \* Mutation: Return without `held = 0`.
 \* EXPECT: NoHandleAfterClose
-\* SPEC: Pool.tla
+\* SPEC: PoolBugs.tla
+CONSTANT IsEveryHandleReturned <- BuggyIsEveryHandleReturned
 INVARIANT NoHandleAfterClose
 ```
 
@@ -1028,23 +1029,97 @@ $ scripts/run-model.sh specs/pool
 
 Don't: accept any failure. After an edit that swaps an `INVARIANT` line or breaks a definition, the config still "fails as expected" and no longer shows its defect.
 
-## Mutations
+## Planted bugs
 
-Do: remove one guard and let the remaining actions produce the violation.
+Do: keep the design in one module, with the guard under its own name.
 
 ```tla
-\* Mutation "NoStamp": the answer skips the re-read of the batch it was asked about.
-Answer(r) == /\ pending[r] # None
-             /\ (Mutation = "NoStamp" \/ pending[r].batch = current)
-             /\ Apply(r)
+---- MODULE Pool ----
+\* The answer is for the batch that is still current.
+IsAnswerCurrent(r) == pending[r].batch = current
+
+Answer(r) ==
+    /\ pending[r] # None
+    /\ IsAnswerCurrent(r)
+    /\ Apply(r)
 ```
+
+Do: put every planted bug in a second module that extends it.
+
+```tla
+---- MODULE PoolBugs ----
+EXTENDS Pool
+
+\* BUG: accepts every answer, without checking again which batch it was for.
+\*
+\* Replaces:   IsAnswerCurrent
+\* Used by:    PoolStaleAnswerBug.cfg
+\* Must fail:  NoStaleAnswer
+BuggyIsAnswerCurrent(r) == TRUE
+```
+
+Do: swap it in from the Bug config.
+
+```text
+\* PoolStaleAnswerBug.cfg
+\* EXPECT: NoStaleAnswer
+\* SPEC: PoolBugs.tla
+SPECIFICATION Spec
+CONSTANT IsAnswerCurrent <- BuggyIsAnswerCurrent
+INVARIANT NoStaleAnswer
+```
+
+Don't: test a fault constant inside the real step. Nothing marks the first clause as wrong, so it reads as something the design does.
+
+```tla
+Answer(r) ==
+    /\ pending[r] # None
+    /\ (Mutation = "NoStamp" \/ pending[r].batch = current)
+    /\ Apply(r)
+```
+
+## Size
+
+Do: one step per kind of input, each with the guard that tells it apart. A step takes the input it acts on.
+
+```tla
+TakeBlock(c) ==
+    /\ IsBlock(Head(answers[c]))
+    /\ machine' = MachineAfterBlock(c)
+    /\ answers' = SuccessorAnswers(c)
+
+TakeRangeEnd(c) ==
+    /\ IsRangeEnd(Head(answers[c]))
+    /\ machine' = MachineAfterRangeEnd(c)
+    /\ answers' = SuccessorAnswers(c)
+
+TakeAnswer(c) ==
+    /\ answers[c] # <<>>
+    /\ \/ TakeBlock(c)
+       \/ TakeRangeEnd(c)
+```
+
+Don't: one step that works out every value first and passes them all down. The cases are split, but a reader still has to know what eight short names mean.
+
+```tla
+TakeAnswer(c) ==
+    LET a   == Head(answers[c])
+        cur == IF a.kind = "end" THEN IsEndCurrent(c, a) ELSE IsBlockCurrent(c, a)
+        dis == IF cur THEN 0 ELSE discards[c]
+        m0  == IF dis > 0 THEN Drained(machine, c) ELSE machine
+    IN \/ TakeBlock(c, a, cur, dis, m0, hist, rec, eff)
+       \/ TakeRangeEnd(c, a, cur, dis, m0, hist, rec, eff)
+```
+
+## Mutations
+
+Do: remove one guard and let the remaining actions produce the violation. `BuggyIsAnswerCurrent` above does this: it is `TRUE`, and `Answer` does the rest.
 
 Don't: a mutation that writes the violation itself.
 
 ```tla
-\* "AnswerTwice": proves OneAnswer can see two answers, not that anything prevents them.
-Answer(r) == /\ pending[r] # None
-             /\ answers' = IF Mutation = "AnswerTwice" THEN answers + 2 ELSE answers + 1
+\* Proves that OneAnswer can see two answers, not that anything prevents them.
+BuggySuccessorAnswers == answers + 2
 ```
 
 Such a config may stay as an illustration, labelled as one.

@@ -40,6 +40,7 @@ A passing config is a claim that the property holds for the behaviours the spec 
 | Missing liveness | safety says nothing bad happens; nothing says the retry, recovery or wake the code exists for ever happens | a liveness property per purpose, in its own config, with a Bug config that fails it |
 | A mutation that builds the bug | the mutation writes the violating value itself, so the failure shows the property can read it, not that anything prevents it | the mutation removes one guard and the violation arises from the remaining actions |
 | English wider than the property | the name or README claims more than the variables the property reads | restate the property in words from its definition alone; narrow the words or widen the record |
+| A planted bug inside the real spec | a step tests a fault constant (`Mutation = "NoStamp" \/ ...`), so a reader takes the wrong branch for the design | the bug moves to the `...Bugs` module as a `Buggy...` definition, swapped in by its config |
 | No as-is config | each Bug config isolates one defect with the other fixes switched on | one config with every switch at the code's value |
 | Fails on the wrong property | a Bug config fails, on something other than what it names | the `EXPECT` line, enforced by the runner |
 | The fix holds only at the bound | one batch, one install, a one-bit queue | state the bounds beside the verdict; a config at the next size for properties that count or order |

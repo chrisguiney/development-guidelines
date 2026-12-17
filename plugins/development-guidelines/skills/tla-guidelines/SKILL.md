@@ -107,6 +107,9 @@ A long formula hides its mistakes in its clauses. Decompose it until each named 
 - **Every action that primes a variable states its frame.** An `UNCHANGED` names each variable the step does not set. A variable missing from both sides is free to change on that step. A long frame is defined once, as a `vars`-style tuple, and checked to name every variable.
 - **A condition the code tests in two places is one named predicate,** not two copies that can drift apart.
 - **Stop where a name adds nothing.** A two-clause formula reads well inline.
+- **A definition has a size limit:** 25 code lines, three conditionals and four parameters. Comments, blank lines, `Init`, `UNCHANGED` lists and records with one field per line do not count as code lines. Split a definition that goes over, even when the change that takes it over adds one line ([examples](references/examples.md#size)).
+- **A new case is a new step, never another conditional in an old one.** Each kind of input gets its own action, with the guard that tells it from the others. A step that grows by one `IF` per change passes every review and ends up unreadable.
+- **Splitting must remove what a reader has to hold in mind, not move it.** A step takes the input it acts on and works out the rest from named definitions. Ten values bound at the top and passed down to each case are the same formula with more headers.
 
 ### Layout
 
@@ -232,6 +235,12 @@ Two scripts in this skill, under its base directory, replace a hand-written runn
 
 - A Bug config passes review only if it fails on the property it names. "It failed" is not enough; check which invariant or property TLC reported. The config names it on an `EXPECT` line, and the runner reports a failure on any other property, or a parse or evaluation error, as wrong ([examples](references/examples.md#expect)).
 - Give every invariant teeth: a mutation config (the fix removed, a guard dropped) that the invariant catches, and a matching mutation in the code that a test catches.
+- **A planted bug is never part of the real spec** ([examples](references/examples.md#planted-bugs)). A reader of the spec must be able to take every line as what the design does.
+    - **Its own module.** `Pool.tla` holds the design. `PoolBugs.tla` extends it and holds every planted bug. `Pool.tla` has no fault constant, no `Mutation = ...` test and no mention of a bug.
+    - **Its name starts with `Buggy`,** followed by the name of the definition it replaces: `BuggyIsAnswerCurrent` replaces `IsAnswerCurrent`. Two bugs in one definition add what differs: `BuggyIsAnswerCurrentNoBatch`.
+    - **Its header says** what is wrong, what it replaces, which config uses it and which property must fail.
+    - **The Bug config swaps it in** with `CONSTANT IsAnswerCurrent <- BuggyIsAnswerCurrent`. Only a named definition can be swapped, so give the guard that the bug breaks its own name in the real spec.
+    - **A constant stays only for a choice between real designs,** such as the code as it is and the fix proposed for it. Once the choice is made, the rejected version is deleted or moves to the bugs module.
 - **A mutation removes a guard; it never builds the bug.** A mutation that itself writes the bad value (emits the duplicate answer, sets the forbidden flag) shows that the property can read the violation, not that the design prevents it. Say which kind each mutation is ([examples](references/examples.md#mutations)).
 - A property that holds by construction, because the guard, the precondition or the assignment *is* the property, proves nothing in the passing config. Its only evidence is its Bug and mutation configs; the README says so.
 - Check that a passing config is not vacuous: an invariant over a state the config never reaches passes for nothing. Each action and each branch a property depends on has a probe, a `*ProbeBug.cfg` whose "never reached" invariant must fail ([examples](references/examples.md#coverage)).
