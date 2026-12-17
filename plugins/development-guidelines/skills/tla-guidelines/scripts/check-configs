@@ -22,10 +22,15 @@ terminal.
 Output, one tab-separated line per config:
     cfg  kind  expect  verdict  distinct  depth  seconds  status  log
 kind is pass or bug; verdict is pass, violated:<Property>, deadlock or error
-(error:timeout after --timeout); status is ok or WRONG. The last line reads
+(error:timeout past the time limit); status is ok or WRONG. The last line reads
 "N configs: X ok, Y WRONG" (with ", Z changed" under --compare); the exit
 status is 1 if any config is WRONG.
 The first line, "# logs: DIR", names the directory holding every log.
+
+Each run may take 30 minutes. --timeout SECONDS changes that for the command
+(0 is no limit), and a "\\* TIMEOUT: SECONDS reason" line in a config changes it
+for that config. Time counts from TLC's first output line, so a --tlc command
+that waits in a queue isn't charged for the wait.
 
 --record FILE writes the lines to FILE. --compare FILE adds a before column
 (distinct states from FILE) after distinct, and CHANGED at the end of a line
@@ -51,6 +56,8 @@ import time
 
 SPEC_LINE = re.compile(r"^\\\* *SPEC: *(.*?)\s*$")
 EXPECT_LINE = re.compile(r"^\\\* *EXPECT: *(\S+)")
+TIMEOUT_LINE = re.compile(r"^\s*\\\*\s*TIMEOUT:\s*(\d+)\s+\S")
+DEFAULT_TIMEOUT = 1800
 VIOLATED = re.compile(
     r"^Error: (?:Invariant|Action property|Temporal property) (\S+) is violated")
 # TLC names no property for a violated temporal property, and gives only a
@@ -105,6 +112,15 @@ def find_expect(cfg):
         if m:
             return m.group(1)
     return ""
+
+
+def time_limit(cfg, default):
+    """Seconds the config may run, or None for no limit."""
+    for line in read_lines(cfg):
+        m = TIMEOUT_LINE.match(line)
+        if m:
+            return float(m.group(1))
+    return default or None
 
 
 def cfg_properties(cfg):
@@ -195,13 +211,31 @@ def run_tlc(cmd, cfg, tla, workers, work, timeout):
         with running_lock:
             running.add(proc)
         try:
-            return proc.wait(timeout=timeout), False
-        except subprocess.TimeoutExpired:
-            kill(proc)
-            return proc.wait(), True
+            return wait(proc, work + ".log", timeout)
         finally:
             with running_lock:
                 running.discard(proc)
+
+
+def wait(proc, log, timeout):
+    """Wait for TLC, for at most timeout seconds after its first output line."""
+    deadline = None
+    while True:
+        try:
+            return proc.wait(timeout=0.5 if timeout else None), False
+        except subprocess.TimeoutExpired:
+            pass
+        if deadline is None:
+            if started(log):
+                deadline = time.monotonic() + timeout
+        elif time.monotonic() >= deadline:
+            kill(proc)
+            return proc.wait(), True
+
+
+def started(log):
+    with open(log, "rb") as f:
+        return b"TLC2 Version" in f.read(65536)
 
 
 def kill(proc):
@@ -217,7 +251,8 @@ def check_one(index, cfg, args, cmd, logdir):
     tla = find_module(cfg)
     work = os.path.join(logdir, "%03d" % index)
     start = time.monotonic()
-    code, timed_out = run_tlc(cmd, cfg, tla, args.workers, work, args.timeout)
+    code, timed_out = run_tlc(cmd, cfg, tla, args.workers, work,
+                              time_limit(cfg, args.timeout))
     seconds = "%.1f" % (time.monotonic() - start)
     log = work + ".log"
     verdict, distinct, depth = classify(log, code, cfg)
@@ -283,8 +318,8 @@ def parse_args():
     ap.add_argument("--workers", default="1",
                     help="TLC -workers value (default 1)")
     ap.add_argument("--tlc", help="TLC command")
-    ap.add_argument("--timeout", type=float, default=None,
-                    help="seconds allowed per config")
+    ap.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT,
+                    help="seconds allowed per config (default 1800, 0 for no limit)")
     ap.add_argument("--require-expect", action="store_true")
     group = ap.add_mutually_exclusive_group()
     group.add_argument("--record", metavar="FILE")

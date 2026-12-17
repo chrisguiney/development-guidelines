@@ -137,6 +137,41 @@ class UnnamedActionProperty(unittest.TestCase):
         self.assertEqual(self.verdict("Refines Other"), ("violated:?", "WRONG"))
 
 
+class TimeLimit(unittest.TestCase):
+    """A run is stopped at its limit, counted from TLC's first output line."""
+
+    def verdict(self, script, cfg_text="", *extra):
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = os.path.join(tmp, "fake-tlc")
+            with open(fake, "w", encoding="utf-8") as fh:
+                fh.write("#!/bin/sh\n" + script)
+            os.chmod(fake, 0o755)
+            for name, text in (("M.tla", "---- MODULE M ----\n====\n"),
+                               ("M.cfg", cfg_text + "SPECIFICATION Spec\n")):
+                with open(os.path.join(tmp, name), "w", encoding="utf-8") as fh:
+                    fh.write(text)
+            res = run(CHECK, "--tlc", fake, *extra, os.path.join(tmp, "M.cfg"))
+            shutil.rmtree(res.stdout.split("\n", 1)[0][len("# logs: "):], True)
+            return rows(res.stdout)["M.cfg"][3]
+
+    RUN = "echo 'TLC2 Version 0'; sleep 3\n"
+
+    def test_a_long_run_is_stopped(self):
+        self.assertEqual(self.verdict(self.RUN, "", "--timeout", "1"), "error:timeout")
+
+    def test_waiting_before_tlc_starts_is_not_counted(self):
+        got = self.verdict("sleep 3; echo 'TLC2 Version 0'\n", "", "--timeout", "1")
+        self.assertNotEqual(got, "error:timeout")
+
+    def test_a_config_sets_its_own_limit(self):
+        got = self.verdict(self.RUN, "\\* TIMEOUT: 20 a reason\n", "--timeout", "1")
+        self.assertNotEqual(got, "error:timeout")
+
+    def test_a_config_limit_needs_a_reason(self):
+        got = self.verdict(self.RUN, "\\* TIMEOUT: 20\n", "--timeout", "1")
+        self.assertEqual(got, "error:timeout")
+
+
 class Outline(unittest.TestCase):
     def outline(self, path):
         res = run(OUTLINE, path)

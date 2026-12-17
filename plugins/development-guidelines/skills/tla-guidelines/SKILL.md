@@ -183,6 +183,7 @@ State count dominates run time: shrinking the state space usually buys 10x, spee
   - Divide by the run's `-workers` count, which TLC prints at the start of its log, because runs often use different counts. Record the count with the rate.
   - The division is only an estimate: workers share the machine, and more workers than free cores lowers each one's rate. For a before-and-after timing, use the same machine, worker count, TLC version and time limit.
   - To tell a costly liveness check from a costly model, time the same config with its fairness and temporal properties removed.
+- **A run gets 30 minutes.** `check-configs` stops it there, counted from TLC's first output line. A config that needs longer is fixed, shrunk or split: find out first whether it has too many states or explores them too slowly. One that must stay longer says why in its cfg, as `\* TIMEOUT: <seconds> <reason>`. A slow config holds a run slot, and people stop running it.
 - Profile before tuning: TLC's profiler shows which actions and expressions cost the most.
 - After any optimisation, every verdict is unchanged ([examples](references/examples.md#verdicts)).
 
