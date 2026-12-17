@@ -1159,6 +1159,35 @@ TakeBlock(c, block) ==
        /\ effects' = Append(effects, VerifyEffect(c, block))
 ```
 
+## Versions
+
+Do: write the result once, with a line for each field that changes.
+
+```tla
+PublishedBatch(batch) ==
+    [batch EXCEPT
+        !.ends    = SuccessorEnds(batch),
+        !.version = SuccessorVersion(batch),
+        !.isEmpty = IsEmptyPlanKept(batch)]
+
+SuccessorEnds(batch) ==
+    IF IsBatchEnding(batch)
+    THEN batch.ends + 1
+    ELSE batch.ends
+```
+
+Don't: build it in numbered steps. To learn when `version` changes, a reader has to follow all three.
+
+```tla
+PublishedBatch(batch) ==
+    LET b1 == IF IsBatchEnding(batch) THEN [batch EXCEPT !.ends = @ + 1] ELSE batch
+        b2 == IF IsReadingChanged(b1) THEN [b1 EXCEPT !.version = @ + 1] ELSE b1
+        b3 == IF b2.isDue THEN b2 ELSE [b2 EXCEPT !.isEmpty = FALSE]
+    IN b3
+```
+
+When a later step reads a field that an earlier one changed, its predicate says so by name. If the order still matters after that, the code has two steps there, and so has the model.
+
 ## Parameters
 
 Do: one formula for each thing the step changes, each taking the input. `TakeBlock` above has two parameters, and so has everything it calls.

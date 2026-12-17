@@ -109,6 +109,7 @@ A long formula hides its mistakes in its clauses. Decompose it until each named 
     - The one thing built in place is a single set or sequence step on `@`, such as `@ \cup {NewEntry(c)}` or `Append(@, NewEntry(c))`.
     - A flag that records something seen is `@ \/ IsSomethingSeen(c)`, and the condition itself is the named predicate.
     - A `LET` does not replace the names. It makes the formula longer, and nothing else can use or check what it binds.
+- **No numbered versions of a value** ([examples](references/examples.md#versions)). A `LET` that builds `m1`, then `m2` from `m1`, then `m3` from `m2`, is a program: the reader has to run it to learn what changed. Write the result once, as one `EXCEPT` with a line for each field that changes, and name the value of each field.
 - **A condition the code tests in two places is one named predicate,** not two copies that can drift apart.
 - **Stop where a name adds nothing.** A two-clause formula reads well inline.
 - **A formula is at most 12 lines long** ([examples](references/examples.md#size)). Comments and blank lines do not count. It also has at most three conditionals. Split a formula that goes over, even when the change that takes it over adds one line.
