@@ -107,7 +107,9 @@ A long formula hides its mistakes in its clauses. Decompose it until each named 
 - **Every action that primes a variable states its frame.** An `UNCHANGED` names each variable the step does not set. A variable missing from both sides is free to change on that step. A long frame is defined once, as a `vars`-style tuple, and checked to name every variable.
 - **A condition the code tests in two places is one named predicate,** not two copies that can drift apart.
 - **Stop where a name adds nothing.** A two-clause formula reads well inline.
-- **A definition has a size limit:** 25 code lines, three conditionals and four parameters. Comments, blank lines, `Init`, `UNCHANGED` lists and records with one field per line do not count as code lines. Split a definition that goes over, even when the change that takes it over adds one line ([examples](references/examples.md#size)).
+- **A formula is at most 12 lines long** ([examples](references/examples.md#size)). Comments and blank lines do not count. It also has at most three conditionals and four parameters. Split a formula that goes over, even when the change that takes it over adds one line.
+- **The one exception is a conjunction of primed assignments.** A step that sets many variables lists them all, however long the list is, and `Init` does the same for the first state.
+- **Keep the primed assignments near the top of the call stack.** A reader who starts at `Next` must reach them in one or two definitions. This matters more than the line limit: never move a primed assignment down into a helper to make a step shorter. Shorten the values on the right side instead.
 - **A new case is a new step, never another conditional in an old one.** Each kind of input gets its own action, with the guard that tells it from the others. A step that grows by one `IF` per change passes every review and ends up unreadable.
 - **Splitting must remove what a reader has to hold in mind, not move it.** A step takes the input it acts on and works out the rest from named definitions. Ten values bound at the top and passed down to each case are the same formula with more headers.
 

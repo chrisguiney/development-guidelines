@@ -1099,6 +1099,14 @@ TakeAnswer(c) ==
        \/ TakeRangeEnd(c)
 ```
 
+Don't: move the primed assignments into a helper to make the step shorter. A reader at `TakeBlock` can no longer see what the step changes.
+
+```tla
+TakeBlock(c) ==
+    /\ IsBlock(Head(answers[c]))
+    /\ SetAfterBlock(c)
+```
+
 Don't: one step that works out every value first and passes them all down. The cases are split, but a reader still has to know what eight short names mean.
 
 ```tla
