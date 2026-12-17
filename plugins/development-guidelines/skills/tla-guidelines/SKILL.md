@@ -105,6 +105,11 @@ A long formula hides its mistakes in its clauses. Decompose it until each named 
 - **The `\E` over a set of outcomes or entries stays in the step.** It is the choice the model explores.
 - **A step may dispatch to another step by name only when it sets no variables itself,** as `Next` and `CommandSteps` do.
 - **Every action that primes a variable states its frame.** An `UNCHANGED` names each variable the step does not set. A variable missing from both sides is free to change on that step. A long frame is defined once, as a `vars`-style tuple, and checked to name every variable.
+- **A formula that combines values does not also build them** ([examples](references/examples.md#arguments)). Each argument of a call, and each field of a record or an `EXCEPT`, is a name, a field, a constant or a call whose own arguments are as simple. A record, an `EXCEPT`, a conditional, a quantifier or a conjunction in that place becomes its own named fact or predicate.
+    - The one thing built in place is a single set or sequence step on `@`, such as `@ \cup {NewEntry(c)}` or `Append(@, NewEntry(c))`.
+    - A flag that records something seen is `@ \/ IsSomethingSeen(c)`, and the condition itself is the named predicate.
+    - A call with more than three arguments puts one on each line.
+    - A `LET` does not replace the names. It makes the formula longer, and nothing else can use or check what it binds.
 - **A condition the code tests in two places is one named predicate,** not two copies that can drift apart.
 - **Stop where a name adds nothing.** A two-clause formula reads well inline.
 - **A formula is at most 12 lines long** ([examples](references/examples.md#size)). Comments and blank lines do not count. It also has at most three conditionals and four parameters. Split a formula that goes over, even when the change that takes it over adds one line.
@@ -132,6 +137,7 @@ A long formula hides its mistakes in its clauses. Decompose it until each named 
 - **A value that describes one step ends in `Record`,** named for what it describes: `FeedbackRecord`, `CommandRecord`.
 - **A value derived from a variable's previous value is prefixed `Successor`.** `SuccessorGhost(g, f)` is the ghost after `f`; `SuccessorQueue(s, j, effects)` is the queue after the step. A value that does not read the previous value takes no `Successor` prefix.
 - **A one-letter parameter is allowed only where its natural name is a state variable.** A parameter that stands for the machine is `s`, not `m`, because a parameter named `m` would hide the state variable `m`. The `@param` line says that `s` is the machine. Record fields may share the letter, since TLA+ keeps them apart from variables.
+- **A name is true at the point where it is used.** A block that is sent to be verified is an `UnverifiedBlock`, not a `VerifiedBlock`.
 - **Name for meaning, in the code's vocabulary.** `ExecuteFeedback`, not `Feed`, because the code calls the input feedback.
 - **The module header defines its terms once.** Words such as run, queue, feedback, outcome, guard, ghost, stale, batch and successor get one definition each, and every comment uses them in that sense.
 

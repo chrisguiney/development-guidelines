@@ -1123,6 +1123,42 @@ TakeAnswer(c) ==
     /\ TakeBlock(c) \/ TakeRangeEnd(c)
 ```
 
+## Arguments
+
+Do: give every value its own name, so that the formula that combines them only lists them.
+
+```tla
+UnverifiedBlock(c, block) ==
+    [conn  |-> c,
+     hash  |-> block.hash,
+     batch |-> machine.batch]
+
+MachineWithBlock(c, block) ==
+    [machine EXCEPT !.verifying = @ \cup {UnverifiedBlock(c, block)}]
+
+IsBlockAlreadyHeld(block) ==
+    \E held \in machine.held : held.hash = block.hash
+
+HistoryAfterBlock(block) ==
+    [history EXCEPT !.isDuplicateSeen = @ \/ IsBlockAlreadyHeld(block)]
+
+NewBlockOutcome(c, block) ==
+    Outcome(MachineWithBlock(c, block),
+            HistoryAfterBlock(block),
+            <<VerifyEffect(c, block)>>)
+```
+
+Don't: build the values inside the call. The reader has to take the whole formula apart to find its three parts, and none of them can be checked alone.
+
+```tla
+NewBlockOutcome(c, block) ==
+    LET entry == [conn |-> c, hash |-> block.hash, batch |-> machine.batch]
+    IN Outcome([machine EXCEPT !.verifying = @ \cup {entry}],
+               [history EXCEPT !.isDuplicateSeen = @ \/ \E held \in machine.held :
+                                                          held.hash = block.hash],
+               <<VerifyEffect(c, block)>>)
+```
+
 ## Size
 
 Don't: move the primed assignments into a helper to make the step shorter. A reader at `TakeAnswer` can no longer see what the step changes.
