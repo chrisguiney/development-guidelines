@@ -107,6 +107,36 @@ class CheckConfigs(unittest.TestCase):
         self.assertNotIn("CHANGED", got["CounterTinyBug.cfg"])
 
 
+class UnnamedActionProperty(unittest.TestCase):
+    """TLC gives an action property's position when it has no name for it."""
+
+    def verdict(self, properties):
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = os.path.join(tmp, "fake-tlc")
+            with open(fake, "w", encoding="utf-8") as fh:
+                fh.write("#!/bin/sh\necho 'Error: Action property line 776, "
+                         "col 17 to line 776, col 29 of module M is "
+                         "violated.'\nexit 13\n")
+            os.chmod(fake, 0o755)
+            with open(os.path.join(tmp, "M.tla"), "w", encoding="utf-8") as fh:
+                fh.write("---- MODULE M ----\n====\n")
+            cfg = os.path.join(tmp, "MBug.cfg")
+            with open(cfg, "w", encoding="utf-8") as fh:
+                fh.write("\\* EXPECT: Refines\nSPECIFICATION Spec\n"
+                         "PROPERTY " + properties + "\n")
+            res = run(CHECK, "--tlc", fake, cfg)
+            logs = res.stdout.split("\n", 1)[0][len("# logs: "):]
+            self.addCleanup(shutil.rmtree, logs, True)
+            cols = rows(res.stdout)["MBug.cfg"]
+            return cols[3], cols[7]
+
+    def test_the_only_property_is_the_one_violated(self):
+        self.assertEqual(self.verdict("Refines"), ("violated:Refines", "ok"))
+
+    def test_two_properties_leave_it_unnamed(self):
+        self.assertEqual(self.verdict("Refines Other"), ("violated:?", "WRONG"))
+
+
 class Outline(unittest.TestCase):
     def outline(self, path):
         res = run(OUTLINE, path)

@@ -53,7 +53,11 @@ SPEC_LINE = re.compile(r"^\\\* *SPEC: *(.*?)\s*$")
 EXPECT_LINE = re.compile(r"^\\\* *EXPECT: *(\S+)")
 VIOLATED = re.compile(
     r"^Error: (?:Invariant|Action property|Temporal property) (\S+) is violated")
-TEMPORAL_UNNAMED = re.compile(r"^Error: Temporal properties were violated")
+# TLC names no property for a violated temporal property, and gives only a
+# position for an action property inside a conjunction or another module.
+UNNAMED = re.compile(
+    r"^Error: (?:Temporal properties were violated"
+    r"|Action property line \d+, col \d+ to line \d+, col \d+ of module \S+ is violated)")
 DEADLOCK = re.compile(r"^Error: Deadlock reached")
 DISTINCT = re.compile(r"(\d+) distinct states found")
 DEPTH = re.compile(r"depth of the complete state graph search is (\d+)")
@@ -150,10 +154,10 @@ def classify(log, returncode, cfg):
             return "violated:" + m.group(1), distinct, depth
         if DEADLOCK.match(line):
             return "deadlock", distinct, depth
-        if TEMPORAL_UNNAMED.match(line):
+        if UNNAMED.match(line):
             props = cfg_properties(cfg)
-            # TLC does not name a violated temporal property; only a config
-            # that checks exactly one leaves no doubt which it was.
+            # Only a config that checks exactly one property leaves no doubt
+            # which it was.
             name = props[0] if len(props) == 1 else "?"
             return "violated:" + name, distinct, depth
     if returncode == 0 and COMPLETED in text:
