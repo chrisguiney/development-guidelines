@@ -1125,7 +1125,7 @@ TakeAnswer(c) ==
 
 ## Arguments
 
-Do: give every value its own name, so that the formula that combines them only lists them.
+Do: give every value its own name, so that the step only lists them.
 
 ```tla
 UnverifiedBlock(c, block) ==
@@ -1142,22 +1142,44 @@ IsBlockAlreadyHeld(block) ==
 HistoryAfterBlock(block) ==
     [history EXCEPT !.isDuplicateSeen = @ \/ IsBlockAlreadyHeld(block)]
 
-NewBlockOutcome(c, block) ==
-    Outcome(MachineWithBlock(c, block),
-            HistoryAfterBlock(block),
-            <<VerifyEffect(c, block)>>)
+TakeBlock(c, block) ==
+    /\ machine' = MachineWithBlock(c, block)
+    /\ history' = HistoryAfterBlock(block)
+    /\ effects' = Append(effects, VerifyEffect(c, block))
 ```
 
-Don't: build the values inside the call. The reader has to take the whole formula apart to find its three parts, and none of them can be checked alone.
+Don't: build the values in place. The reader has to take the formula apart to find its parts, and none of them can be checked alone.
 
 ```tla
-NewBlockOutcome(c, block) ==
+TakeBlock(c, block) ==
     LET entry == [conn |-> c, hash |-> block.hash, batch |-> machine.batch]
-    IN Outcome([machine EXCEPT !.verifying = @ \cup {entry}],
-               [history EXCEPT !.isDuplicateSeen = @ \/ \E held \in machine.held :
-                                                          held.hash = block.hash],
-               <<VerifyEffect(c, block)>>)
+    IN /\ machine' = [machine EXCEPT !.verifying = @ \cup {entry}]
+       /\ history' = [history EXCEPT !.isDuplicateSeen = @ \/ \E held \in machine.held :
+                                                                held.hash = block.hash]
+       /\ effects' = Append(effects, VerifyEffect(c, block))
 ```
+
+## Parameters
+
+Do: one formula for each thing the step changes, each taking the input. `TakeBlock` above has two parameters, and so has everything it calls.
+
+Don't: one formula that takes every value the step needs and hands them back in a parcel.
+
+```tla
+StepOutcome(caller, newMachine, newEffects, newHistory, record) ==
+    [machine |-> Published(newMachine),
+     effects |-> newEffects,
+     history |-> newHistory,
+     record  |-> record]
+
+TakeBlock(c, block) ==
+    LET outcome == StepOutcome("shell", MachineWithBlock(c, block),
+                               <<VerifyEffect(c, block)>>, HistoryAfterBlock(block),
+                               BlockRecord(c, block))
+    IN ...
+```
+
+`caller` is not used, and three others only pass through. What is left is one formula with one parameter, `Published(newMachine)`, and the step can call that itself.
 
 ## Size
 
@@ -1169,7 +1191,7 @@ TakeAnswer(c) ==
     /\ SetAfterAnswer(c)
 ```
 
-Don't: one step that works out every value first and passes them all down. A reader has to know what eight short names mean.
+Don't: one step that works out every value first and passes them all down. A reader has to know what eight short names mean, and the limit is three parameters.
 
 ```tla
 TakeAnswer(c) ==

@@ -108,12 +108,16 @@ A long formula hides its mistakes in its clauses. Decompose it until each named 
 - **A formula that combines values does not also build them** ([examples](references/examples.md#arguments)). Each argument of a call, and each field of a record or an `EXCEPT`, is a name, a field, a constant or a call whose own arguments are as simple. A record, an `EXCEPT`, a conditional, a quantifier or a conjunction in that place becomes its own named fact or predicate.
     - The one thing built in place is a single set or sequence step on `@`, such as `@ \cup {NewEntry(c)}` or `Append(@, NewEntry(c))`.
     - A flag that records something seen is `@ \/ IsSomethingSeen(c)`, and the condition itself is the named predicate.
-    - A call with more than three arguments puts one on each line.
     - A `LET` does not replace the names. It makes the formula longer, and nothing else can use or check what it binds.
 - **A condition the code tests in two places is one named predicate,** not two copies that can drift apart.
 - **Stop where a name adds nothing.** A two-clause formula reads well inline.
-- **A formula is at most 12 lines long** ([examples](references/examples.md#size)). Comments and blank lines do not count. It also has at most three conditionals and four parameters. Split a formula that goes over, even when the change that takes it over adds one line.
-- **The one exception is a conjunction of primed assignments.** A step that sets many variables lists them all, however long the list is, and `Init` does the same for the first state.
+- **A formula is at most 12 lines long** ([examples](references/examples.md#size)). Comments and blank lines do not count. It also has at most three conditionals. Split a formula that goes over, even when the change that takes it over adds one line.
+- **A formula has at most three parameters,** and each is something the design has a word for: a connection, an event, a batch ([examples](references/examples.md#parameters)).
+    - **Don't pack parameters into a record or a tuple to get under the limit.** A record is natural when the code has that structure, or when a reader can say what it is without listing its fields. `[machine |-> m, effects |-> e, history |-> h]` is a parcel, not a thing.
+    - **Don't pass what the formula only hands back.** A formula that takes the history and returns it unchanged beside its own result is doing the caller's job. The step assigns the history itself.
+    - **Don't pass state.** A formula reads a variable directly, unless it is called with a later value of it.
+    - **A formula that needs more does more than one thing.** Split it by what it works out, usually one formula for each primed variable.
+- **The one exception to the 12 lines is a conjunction of primed assignments.** A step that sets many variables lists them all, however long the list is, and `Init` does the same for the first state.
 - **Keep the primed assignments near the top of the call stack.** A reader who starts at `Next` must reach them in one or two definitions. This matters more than the line limit: never move a primed assignment down into a helper to make a step shorter. Shorten the values on the right side instead.
 - **One step, one list of primed assignments.** A reader should see the whole state change in one expression ([examples](references/examples.md#cases)).
     - **Cases that set the same variables are one step.** The step lists the primed assignments once, and a named value picks the case with a `CASE`, one line per case. A new case is a new line there and a new named value, never another `IF` inside an existing value.
