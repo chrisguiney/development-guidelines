@@ -1078,36 +1078,62 @@ Answer(r) ==
     /\ Apply(r)
 ```
 
-## Size
+## Cases
 
-Do: one step per kind of input, each with the guard that tells it apart. A step takes the input it acts on.
+Do: list the primed assignments once, and pick the case in a named value.
+
+```tla
+TakeAnswer(c) ==
+    /\ answers[c] # <<>>
+    /\ machine' = MachineAfterAnswer(c, Head(answers[c]))
+    /\ answers' = [answers EXCEPT ![c] = Tail(@)]
+    /\ UNCHANGED peers
+
+MachineAfterAnswer(c, answer) ==
+    CASE IsBlock(answer)    -> MachineAfterBlock(c, answer)
+      [] IsRangeEnd(answer) -> MachineAfterRangeEnd(c, answer)
+```
+
+Do: make separate steps when the cases set different variables.
+
+```tla
+Connect(p) ==
+    /\ p \notin peers
+    /\ peers' = peers \cup {p}
+    /\ UNCHANGED <<machine, answers>>
+```
+
+Don't: repeat the same list in a step per case. To see what `TakeAnswer` changes, a reader must open every case and compare the lists.
 
 ```tla
 TakeBlock(c) ==
     /\ IsBlock(Head(answers[c]))
-    /\ machine' = MachineAfterBlock(c)
-    /\ answers' = SuccessorAnswers(c)
+    /\ machine' = MachineAfterBlock(c, Head(answers[c]))
+    /\ answers' = [answers EXCEPT ![c] = Tail(@)]
+    /\ UNCHANGED peers
 
 TakeRangeEnd(c) ==
     /\ IsRangeEnd(Head(answers[c]))
-    /\ machine' = MachineAfterRangeEnd(c)
-    /\ answers' = SuccessorAnswers(c)
+    /\ machine' = MachineAfterRangeEnd(c, Head(answers[c]))
+    /\ answers' = [answers EXCEPT ![c] = Tail(@)]
+    /\ UNCHANGED peers
 
 TakeAnswer(c) ==
     /\ answers[c] # <<>>
-    /\ \/ TakeBlock(c)
-       \/ TakeRangeEnd(c)
+    /\ TakeBlock(c) \/ TakeRangeEnd(c)
 ```
 
-Don't: move the primed assignments into a helper to make the step shorter. A reader at `TakeBlock` can no longer see what the step changes.
+## Size
+
+Don't: move the primed assignments into a helper to make the step shorter. A reader at `TakeAnswer` can no longer see what the step changes.
 
 ```tla
-TakeBlock(c) ==
-    /\ IsBlock(Head(answers[c]))
-    /\ SetAfterBlock(c)
+TakeAnswer(c) ==
+    /\ answers[c] # <<>>
+    /\ SetAfterAnswer(c)
 ```
 
-Don't: one step that works out every value first and passes them all down. The cases are split, but a reader still has to know what eight short names mean.
+Don't: one step that works out every value first and passes them all down. A reader has to know what eight short names mean.
 
 ```tla
 TakeAnswer(c) ==
@@ -1115,8 +1141,9 @@ TakeAnswer(c) ==
         cur == IF a.kind = "end" THEN IsEndCurrent(c, a) ELSE IsBlockCurrent(c, a)
         dis == IF cur THEN 0 ELSE discards[c]
         m0  == IF dis > 0 THEN Drained(machine, c) ELSE machine
-    IN \/ TakeBlock(c, a, cur, dis, m0, hist, rec, eff)
-       \/ TakeRangeEnd(c, a, cur, dis, m0, hist, rec, eff)
+    IN /\ machine' = MachineAfterAnswer(c, a, cur, dis, m0, hist, rec, eff)
+       /\ answers' = [answers EXCEPT ![c] = Tail(@)]
+       /\ UNCHANGED peers
 ```
 
 ## Mutations

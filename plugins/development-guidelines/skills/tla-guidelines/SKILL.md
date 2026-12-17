@@ -110,8 +110,11 @@ A long formula hides its mistakes in its clauses. Decompose it until each named 
 - **A formula is at most 12 lines long** ([examples](references/examples.md#size)). Comments and blank lines do not count. It also has at most three conditionals and four parameters. Split a formula that goes over, even when the change that takes it over adds one line.
 - **The one exception is a conjunction of primed assignments.** A step that sets many variables lists them all, however long the list is, and `Init` does the same for the first state.
 - **Keep the primed assignments near the top of the call stack.** A reader who starts at `Next` must reach them in one or two definitions. This matters more than the line limit: never move a primed assignment down into a helper to make a step shorter. Shorten the values on the right side instead.
-- **A new case is a new step, never another conditional in an old one.** Each kind of input gets its own action, with the guard that tells it from the others. A step that grows by one `IF` per change passes every review and ends up unreadable.
-- **Splitting must remove what a reader has to hold in mind, not move it.** A step takes the input it acts on and works out the rest from named definitions. Ten values bound at the top and passed down to each case are the same formula with more headers.
+- **One step, one list of primed assignments.** A reader should see the whole state change in one expression ([examples](references/examples.md#cases)).
+    - **Cases that set the same variables are one step.** The step lists the primed assignments once, and a named value picks the case with a `CASE`, one line per case. A new case is a new line there and a new named value, never another `IF` inside an existing value.
+    - **Cases that set different variables are separate steps,** each with its own guard, its own full list and its own `UNCHANGED`. One list would need an `IF` that keeps a variable as it was.
+    - **Cases that need their own fairness are separate steps** too, because fairness is stated for an action.
+- **Splitting must remove what a reader has to hold in mind, not move it.** A step takes the input it acts on, and named definitions work out the rest. Ten values bound at the top and passed down to each case are the same formula with more headers.
 
 ### Layout
 
