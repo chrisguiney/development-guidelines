@@ -108,7 +108,8 @@ A long formula hides its mistakes in its clauses. Decompose it until each named 
 - **A formula that combines values does not also build them** ([examples](references/examples.md#arguments)). Each argument of a call, and each field of a record or an `EXCEPT`, is a name, a field, a constant or a call whose own arguments are as simple. A record, an `EXCEPT`, a conditional, a quantifier or a conjunction in that place becomes its own named fact or predicate.
     - The one thing built in place is a single set or sequence step on `@`, such as `@ \cup {NewEntry(c)}` or `Append(@, NewEntry(c))`.
     - A flag that records something seen is `@ \/ IsSomethingSeen(c)`, and the condition itself is the named predicate.
-    - A `LET` does not replace the names. It makes the formula longer, and nothing else can use or check what it binds.
+- **A `LET` binds at most three values, and each is a name, a field or a simple call.** It saves writing a call twice. It is not a place to work something out: a record, an `EXCEPT` or a conditional there becomes its own definition, which a reader can find and a check can use.
+- **The limits are ceilings, not targets.** A formula of 12 lines can still be too dense. If a reader has to hold an earlier line in mind to understand a later one, split it.
 - **No numbered versions of a value** ([examples](references/examples.md#versions)). A `LET` that builds `m1`, then `m2` from `m1`, then `m3` from `m2`, is a program: the reader has to run it to learn what changed. Write the result once, as one `EXCEPT` with a line for each field that changes, and name the value of each field.
 - **A condition the code tests in two places is one named predicate,** not two copies that can drift apart.
 - **Stop where a name adds nothing.** A two-clause formula reads well inline.
