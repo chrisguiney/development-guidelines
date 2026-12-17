@@ -178,6 +178,8 @@ State count dominates run time: shrinking the state space usually buys 10x, spee
 - One feature per config: a config's subject is one switch, with the steps it does not read made atomic. Combining features multiplies their state spaces and blurs which one a verdict is about. Set a state budget per config (one for iteration, one for the full run), and put new behaviour in a side spec rather than a spec already over budget.
 - Construct the set you need; don't generate a large set and filter it ([examples](references/examples.md#construct-dont-filter)).
 - A `VIEW` or state constraint that drops states can hide bugs. Use one only when the dropped part is provably irrelevant, and say why in the cfg ([examples](references/examples.md#views)).
+- **Bind a value once in an action that has fairness.** TLC evaluates `ENABLED` for each fairness condition, and there it recomputes a `LET` value or an operator argument at every use. A value read several times, or a chain of `LET`s that use each other, multiplies the cost of every step. In the action, write `\E v \in {expr} : ...` in place of `LET v == expr IN ...` ([examples](references/examples.md#bind-once)).
+- **Compare states per minute, not only state counts,** after a change to a spec with liveness configs. A slower spec gives the same verdicts and counts, so only the rate shows it. If a run is ten times slower than its recorded rate, find the commit that slowed it before you shrink the model.
 - Profile before tuning: TLC's profiler shows which actions and expressions cost the most.
 - After any optimisation, every verdict is unchanged ([examples](references/examples.md#verdicts)).
 

@@ -946,6 +946,37 @@ Don't:
 Assignments == { a \in SUBSET (Items \X Workers) : IsFunction(a) }   \* 2^(|I|*|W|) candidates
 ```
 
+## Bind once
+
+Do: bind a value that the step reads more than once, inside the arm that uses it.
+
+```tla
+Finish(w) ==
+    /\ queue # <<>>
+    /\ \E result \in {Outcome(w, Head(queue))} :
+         /\ pool'  = result.pool
+         /\ queue' = result.queue
+         /\ act'   = result.act
+```
+
+The set has one member, so the step has the same successors as with `LET`, and TLC works `Outcome` out once.
+
+Don't:
+
+```tla
+Finish(w) ==
+    /\ queue # <<>>
+    /\ LET result == Outcome(w, Head(queue))      \* under ENABLED: worked out three times
+       IN /\ pool'  = result.pool
+          /\ queue' = result.queue
+          /\ act'   = result.act
+```
+
+This matters only where TLC evaluates `ENABLED`, which is in a config that checks liveness under fairness. Ordinary next-state evaluation keeps a `LET` value after its first use. In one real spec, binding one value once made a liveness run 12 times faster.
+
+- `\E` works its set out at once and `LET` only when the value is read. Bind after the guards, in the `CASE` arm that uses the value, or an expression such as `Head(queue)` fails on an empty queue.
+- It works only in an action or a predicate. A `fact` that returns a value keeps its `LET`s.
+
 ## Views
 
 Do: a `VIEW` that drops only what no action reads, with the reason in the cfg.
