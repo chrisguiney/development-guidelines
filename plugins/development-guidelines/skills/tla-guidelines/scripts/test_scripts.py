@@ -71,11 +71,12 @@ class CheckConfigs(unittest.TestCase):
         self.assertEqual(got["Counter.cfg"][7], "ok")
         self.assertEqual(got["CounterTinyBug.cfg"][3], "violated:Tiny")
         self.assertEqual(got["CounterTinyBug.cfg"][7], "ok")
+        self.assertEqual(got["CounterOvershootsBug.cfg"][3], "violated:Overshoots")
         self.assertEqual(got["CounterWrongPropBug.cfg"][2], "Even")
         self.assertEqual(got["CounterWrongPropBug.cfg"][3], "violated:Tiny")
         self.assertEqual(got["CounterWrongPropBug.cfg"][7], "WRONG")
         self.assertEqual(got["Counter.cfg"][4], "4")
-        self.assertIn("3 configs: 2 ok, 1 WRONG", res.stdout)
+        self.assertIn("4 configs: 3 ok, 1 WRONG", res.stdout)
         self.assertNotIn("Parsing file", res.stdout + res.stderr)
         self.assertNotIn("Error:", res.stdout + res.stderr)
 
@@ -135,6 +136,47 @@ class UnnamedActionProperty(unittest.TestCase):
 
     def test_two_properties_leave_it_unnamed(self):
         self.assertEqual(self.verdict("Refines Other"), ("violated:?", "WRONG"))
+
+
+class ViolationMessage(unittest.TestCase):
+    """Each wording TLC uses for a violated property gives its name."""
+
+    def verdict(self, message, properties="Other Lives"):
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = os.path.join(tmp, "fake-tlc")
+            with open(fake, "w", encoding="utf-8") as fh:
+                fh.write("#!/bin/sh\necho 'Error: " + message + "'\nexit 13\n")
+            os.chmod(fake, 0o755)
+            with open(os.path.join(tmp, "M.tla"), "w", encoding="utf-8") as fh:
+                fh.write("---- MODULE M ----\n====\n")
+            cfg = os.path.join(tmp, "MBug.cfg")
+            with open(cfg, "w", encoding="utf-8") as fh:
+                fh.write("\\* EXPECT: Lives\nSPECIFICATION Spec\nPROPERTY "
+                         + properties + "\n")
+            res = run(CHECK, "--tlc", fake, cfg)
+            shutil.rmtree(res.stdout.split("\n", 1)[0][len("# logs: "):], True)
+            cols = rows(res.stdout)["MBug.cfg"]
+            return cols[3], cols[7]
+
+    def test_one_temporal_property(self):
+        self.assertEqual(self.verdict("Temporal property Lives was violated."),
+                         ("violated:Lives", "ok"))
+
+    def test_another_temporal_property(self):
+        self.assertEqual(self.verdict("Temporal property Other was violated."),
+                         ("violated:Other", "WRONG"))
+
+    def test_several_temporal_properties(self):
+        got = self.verdict("Temporal properties A, Other and Lives were violated.")
+        self.assertEqual(got, ("violated:A,Other,Lives", "ok"))
+
+    def test_unnamed_temporal_property(self):
+        self.assertEqual(self.verdict("Temporal properties were violated.", "Lives"),
+                         ("violated:Lives", "ok"))
+
+    def test_property_false_in_the_initial_state(self):
+        got = self.verdict("Property Lives is violated by the initial state:")
+        self.assertEqual(got, ("violated:Lives", "ok"))
 
 
 class TimeLimit(unittest.TestCase):

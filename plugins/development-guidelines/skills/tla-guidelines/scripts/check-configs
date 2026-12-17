@@ -21,7 +21,8 @@ terminal.
 
 Output, one tab-separated line per config:
     cfg  kind  expect  verdict  distinct  depth  seconds  status  log
-kind is pass or bug; verdict is pass, violated:<Property>, deadlock or error
+kind is pass or bug; verdict is pass, violated:<Property> (several are joined
+with commas), deadlock or error
 (error:timeout past the time limit); status is ok or WRONG. The last line reads
 "N configs: X ok, Y WRONG" (with ", Z changed" under --compare); the exit
 status is 1 if any config is WRONG.
@@ -59,8 +60,9 @@ EXPECT_LINE = re.compile(r"^\\\* *EXPECT: *(\S+)")
 TIMEOUT_LINE = re.compile(r"^\s*\\\*\s*TIMEOUT:\s*(\d+)\s+\S")
 DEFAULT_TIMEOUT = 1800
 VIOLATED = re.compile(
-    r"^Error: (?:Invariant|Action property|Temporal property) (\S+) is violated")
-# TLC names no property for a violated temporal property, and gives only a
+    r"^Error: (?:Invariant|Property|Action property|Temporal property) (\S+) (?:is|was) violated")
+SEVERAL = re.compile(r"^Error: Temporal properties (.+) were violated")
+# TLC before 1.8.0 names no violated temporal property, and TLC gives only a
 # position for an action property inside a conjunction or another module.
 UNNAMED = re.compile(
     r"^Error: (?:Temporal properties were violated"
@@ -168,6 +170,10 @@ def classify(log, returncode, cfg):
         m = VIOLATED.match(line)
         if m:
             return "violated:" + m.group(1), distinct, depth
+        m = SEVERAL.match(line)
+        if m:
+            names = re.split(r",\s*(?:and\s+)?|\s+and\s+", m.group(1))
+            return "violated:" + ",".join(names), distinct, depth
         if DEADLOCK.match(line):
             return "deadlock", distinct, depth
         if UNNAMED.match(line):
@@ -192,7 +198,7 @@ def judge(kind, expect, verdict, require_expect):
         return "WRONG" if require_expect else "ok"
     if expect == "Deadlock":
         return "ok" if verdict == "deadlock" else "WRONG"
-    return "ok" if verdict == "violated:" + expect else "WRONG"
+    return "ok" if expect in verdict.partition(":")[2].split(",") else "WRONG"
 
 
 def run_tlc(cmd, cfg, tla, workers, work, timeout):
