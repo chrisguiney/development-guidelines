@@ -264,7 +264,7 @@ Do: the tag says what the formula is, and the name follows from it.
 IsStaleAnswer(f) == f.k \in Ladder /\ f.g # m.dg
 
 \* @type fact
-FeedbackRecord(f, o) == [err |-> o.x, changed |-> o.s # m, k |-> f.k]
+NewFeedbackRecord(f, o) == [err |-> o.x, changed |-> o.s # m, k |-> f.k]
 
 \* @type step
 ExecuteFeedback(p) == ...
@@ -479,7 +479,7 @@ ExecuteFeedback(p) ==
     /\ IsFeedbackAtHead(p)
     /\ \E o \in FeedbackOutcomes(f) :
          /\ m' = o.s
-         /\ ref' = FeedbackRecord(f, o)
+         /\ ref' = NewFeedbackRecord(f, o)
 ```
 
 Don't: a step that calls another step to set its variables, so the primed variables are hidden in the callee.
@@ -510,7 +510,7 @@ Dispatch(w) ==
 Do: a multi-line record whose fields are names or operator calls.
 
 ```tla
-FeedbackRecord(f, o) ==
+NewFeedbackRecord(f, o) ==
     [err     |-> o.x,
      changed |-> o.s # m,
      k       |-> f.k,
@@ -520,7 +520,7 @@ FeedbackRecord(f, o) ==
 Don't: a conditional inside a one-line record.
 
 ```tla
-FeedbackRecord(f, o) == [err |-> o.x, x |-> CASE stale -> "stale" [] OTHER -> "none"]
+NewFeedbackRecord(f, o) == [err |-> o.x, x |-> CASE stale -> "stale" [] OTHER -> "none"]
 ```
 
 Do: a conditional moves into its own formula, and the record uses that formula.
@@ -530,7 +530,7 @@ StaleKind(f) ==
     CASE IsStaleAnswer(f) -> "stale"
       [] OTHER            -> "none"
 
-FeedbackRecord(f, o) ==
+NewFeedbackRecord(f, o) ==
     [err     |-> o.x,
      k       |-> f.k,
      x       |-> StaleKind(f)]
@@ -569,11 +569,11 @@ Flag(o) == IF o.k = "End" THEN TRUE ELSE FALSE
 Do: full words, predicates that start with `Is`, actions as verbs, values as facts, and the `Successor` and `Record` conventions.
 
 ```tla
-InitialMachine == [cont |-> FALSE, on |-> FALSE]
+NewMachine == [cont |-> FALSE, on |-> FALSE]
 IsStaleAnswer(f) == f.k \in Ladder /\ f.g # m.dg
 ExecuteFeedback(p) == ...
 SuccessorGhost(g, f) == ...
-FeedbackRecord(f, o) == ...
+NewFeedbackRecord(f, o) == ...
 ```
 
 Don't: abbreviations, a predicate without `Is`, a name that says nothing about the step, and a value that is not derived from the variable's previous value but still carries `Successor`.
@@ -665,7 +665,7 @@ Do: the prose says what the formula means to the design, `@literal` reads it alo
 \* @reads f.g   the deadline generation it was asked under
 \* @reads m.dg  the deadline generation now
 \*
-\* @used-by FeedbackOutcomes, IsStaleAnswerViolating, FeedbackRecord, ResolveVerdict
+\* @used-by FeedbackOutcomes, IsStaleAnswerViolating, NewFeedbackRecord, ResolveVerdict
 ```
 
 Don't: the literal reading in the prose, with no tag and no structure.
@@ -1123,18 +1123,48 @@ TakeAnswer(c) ==
     /\ TakeBlock(c) \/ TakeRangeEnd(c)
 ```
 
+## Constructors
+
+Do: make a record in its constructor, from the things it is made of, and document each field there.
+
+```tla
+\* A block that has arrived and waits for its verification.
+\*
+\* @type   fact
+\*
+\* @param  c      the connection the block came from
+\* @param  block  the block as the peer sent it
+\*
+\* @field  conn   the connection to penalise if the block is invalid
+\* @field  hash   the block's hash, which tells two copies apart
+\* @field  batch  the batch that was running when the block arrived
+\*
+\* @reads  machine  the running batch
+NewUnverifiedBlock(c, block) ==
+    [conn  |-> c,
+     hash  |-> block.hash,
+     batch |-> machine.batch]
+```
+
+Don't: give the constructor one parameter for each field. It only renames the brackets, and each caller still has to know how to fill them.
+
+```tla
+NewUnverifiedBlock(conn, hash, batch) ==
+    [conn |-> conn, hash |-> hash, batch |-> batch]
+```
+
 ## Arguments
 
 Do: give every value its own name, so that the step only lists them.
 
 ```tla
-UnverifiedBlock(c, block) ==
+NewUnverifiedBlock(c, block) ==
     [conn  |-> c,
      hash  |-> block.hash,
      batch |-> machine.batch]
 
 MachineWithBlock(c, block) ==
-    [machine EXCEPT !.verifying = @ \cup {UnverifiedBlock(c, block)}]
+    [machine EXCEPT !.verifying = @ \cup {NewUnverifiedBlock(c, block)}]
 
 IsBlockAlreadyHeld(block) ==
     \E held \in machine.held : held.hash = block.hash
@@ -1258,7 +1288,7 @@ Grant(w) == /\ holder = None
             /\ waiting # <<>> /\ Head(waiting) = w
             /\ holder' = w
             /\ waiting' = Tail(waiting)
-            /\ act' = [name |-> "Grant", waiter |-> w]
+            /\ act' = NewGrantRecord(w)
 
 Fingerprint == <<holder, waiting>>
 ```

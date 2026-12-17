@@ -108,6 +108,10 @@ A long formula hides its mistakes in its clauses. Decompose it until each named 
 - **A formula that combines values does not also build them** ([examples](references/examples.md#arguments)). Each argument of a call, and each field of a record or an `EXCEPT`, is a name, a field, a constant or a call whose own arguments are as simple. A record, an `EXCEPT`, a conditional, a quantifier or a conjunction in that place becomes its own named fact or predicate.
     - The one thing built in place is a single set or sequence step on `@`, such as `@ \cup {NewEntry(c)}` or `Append(@, NewEntry(c))`.
     - A flag that records something seen is `@ \/ IsSomethingSeen(c)`, and the condition itself is the named predicate.
+- **A record is made in one place, by its constructor, named `New` and what it is** ([examples](references/examples.md#constructors)): `NewUnverifiedBlock(c, block)`. No other formula writes that record's fields out. A step that changes a record uses `EXCEPT`.
+    - **The constructor takes what the record is made from,** not one parameter for each field, and works the fields out. The limit of three parameters holds. If it cannot be met, the record is a parameter bag, or it holds two things that need a constructor each.
+    - **Its header documents every field** with a `@field` line: what the value means and, where the code has it, which field it stands for.
+    - **The first value of a state variable is a constructor without parameters,** such as `NewMachine`. Like `Init`, it lists every field, however many there are.
 - **A `LET` binds at most three values, and each is a name, a field or a simple call.** It saves writing a call twice. It is not a place to work something out: a record, an `EXCEPT` or a conditional there becomes its own definition, which a reader can find and a check can use.
 - **The limits are ceilings, not targets.** A formula of 12 lines can still be too dense. If a reader has to hold an earlier line in mind to understand a later one, split it.
 - **No numbered versions of a value** ([examples](references/examples.md#versions)). A `LET` that builds `m1`, then `m2` from `m1`, then `m3` from `m2`, is a program: the reader has to run it to learn what changed. Write the result once, as one `EXCEPT` with a line for each field that changes, and name the value of each field.
@@ -136,11 +140,12 @@ A long formula hides its mistakes in its clauses. Decompose it until each named 
 
 ### Names
 
-- **Spell names out.** No abbreviations, except those the code already uses. `GhostAfter`, not `GhAfter`; `InitialMachine`, not `M0`.
+- **Spell names out.** No abbreviations, except those the code already uses. `GhostAfter`, not `GhAfter`; `NewMachine`, not `M0`.
 - **Predicates that are true or false start with `Is`.** `IsStaleAnswer(f)`, not `Stale(f)`.
 - **Actions are verbs.** `ExecuteFeedback(p)` acts on the machine.
-- **Values are noun phrases, stated as facts.** `ViolatedGuardName(f, o)`, `FeedbackRecord(f, o)`.
-- **A value that describes one step ends in `Record`,** named for what it describes: `FeedbackRecord`, `CommandRecord`.
+- **Values are noun phrases, stated as facts.** `ViolatedGuardName(f, o)`, `FirstWaitingPeer(q)`.
+- **A constructor starts with `New`.** `NewFeedback(f, o)` makes a feedback record.
+- **A record that describes one step ends in `Record`,** named for what it describes: `NewFeedbackRecord`, `NewCommandRecord`.
 - **A value derived from a variable's previous value is prefixed `Successor`.** `SuccessorGhost(g, f)` is the ghost after `f`; `SuccessorQueue(s, j, effects)` is the queue after the step. A value that does not read the previous value takes no `Successor` prefix.
 - **A one-letter parameter is allowed only where its natural name is a state variable.** A parameter that stands for the machine is `s`, not `m`, because a parameter named `m` would hide the state variable `m`. The `@param` line says that `s` is the machine. Record fields may share the letter, since TLA+ keeps them apart from variables.
 - **A name is true at the point where it is used.** A block that is sent to be verified is an `UnverifiedBlock`, not a `VerifiedBlock`.
@@ -151,7 +156,7 @@ A long formula hides its mistakes in its clauses. Decompose it until each named 
 
 Each formula has a header comment: prose, then tags, laid out like a javadoc block.
 
-- **Tags come in one fixed order: `@type`, `@literal`, `@param`, `@local`, `@reads`, `@next`, `@uses`, `@used-by`.** The `@type` tag is always the first tag. A blank comment line goes above it, so the tags stand apart from the prose. Each kind of tag is one group, and a blank comment line separates groups.
+- **Tags come in one fixed order: `@type`, `@literal`, `@param`, `@field`, `@local`, `@reads`, `@next`, `@uses`, `@used-by`.** The `@type` tag is always the first tag. A blank comment line goes above it, so the tags stand apart from the prose. Each kind of tag is one group, and a blank comment line separates groups.
 
 - **The prose says what the formula means to the design**: why its clauses exist, what the step does, and what breaks without them. It does not restate the clauses.
 - **`@literal` reads the formula aloud, as one person would to another.** It is a bulleted list that follows the formula's structure. Each `/\` conjunct is a bullet at its level, and an `\E` or `\/` opens a nested list of its branches. Spell out the quantifiers and connectives: "there exists one `o` in `FeedOuts(f)` such that", "and".
@@ -254,7 +259,7 @@ Two scripts in this skill, under its base directory, replace a hand-written runn
 - Give every invariant teeth: a mutation config (the fix removed, a guard dropped) that the invariant catches, and a matching mutation in the code that a test catches.
 - **A planted bug is never part of the real spec** ([examples](references/examples.md#planted-bugs)). A reader of the spec must be able to take every line as what the design does.
     - **Its own module.** `Pool.tla` holds the design. `PoolBugs.tla` extends it and holds every planted bug. `Pool.tla` has no fault constant, no `Mutation = ...` test and no mention of a bug.
-    - **Its name starts with `Buggy`,** followed by the name of the definition it replaces: `BuggyIsAnswerCurrent` replaces `IsAnswerCurrent`. Two bugs in one definition add what differs: `BuggyIsAnswerCurrentNoBatch`.
+    - **Its name starts with `Buggy`,** followed by the name of the definition it replaces: `BuggyIsAnswerCurrent` replaces `IsAnswerCurrent`. Two bugs in one definition add what differs: `BuggyIsAnswerCurrentNoBatch`. The naming rules apply to the part after `Buggy`.
     - **Its header says** what is wrong, what it replaces, which config uses it and which property must fail.
     - **The Bug config swaps it in** with `CONSTANT IsAnswerCurrent <- BuggyIsAnswerCurrent`. Only a named definition can be swapped, so give the guard that the bug breaks its own name in the real spec.
     - **A constant stays only for a choice between real designs,** such as the code as it is and the fix proposed for it. Once the choice is made, the rejected version is deleted or moves to the bugs module.
