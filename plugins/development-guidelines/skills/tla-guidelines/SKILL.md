@@ -228,7 +228,7 @@ Use this skill's scripts, not a hand-written runner or whole-file reads. `script
 - A Bug config passes review only if TLC reports the invariant or property its `EXPECT` line names; any other property, or a parse or evaluation error, is wrong.
 - Give every invariant teeth: a mutation config (the fix removed, a guard dropped) that the invariant catches, and a matching mutation in the code that a test catches.
 - **A planted bug is never part of the real spec**.
-    - **Its own module.** `Pool.tla` holds the design. `PoolBugs.tla` extends it and holds every planted bug. `Pool.tla` has no fault constant, no `Mutation = ...` test and no mention of a bug.
+    - **Its own module.** `Pool.tla` holds the design. `PoolBugs.tla` extends it and holds every planted bug. `Pool.tla` has no fault constant, no `Mutation = ...` test, and no comment that names or describes a planted bug, a mutation, or what one fails with. That evidence goes in the bugs module's headers and the README.
     - **Its name starts with `Buggy`,** followed by the name of the definition it replaces: `BuggyIsAnswerCurrent` replaces `IsAnswerCurrent`. Two bugs in one definition add what differs: `BuggyIsAnswerCurrentNoBatch`. The naming rules apply to the part after `Buggy`.
     - **Its header says** what is wrong, what it replaces, which config uses it and which property must fail.
     - **The Bug config swaps it in** with `CONSTANT IsAnswerCurrent <- BuggyIsAnswerCurrent`. Only a named definition can be swapped, so give the guard that the bug breaks its own name in the real spec.

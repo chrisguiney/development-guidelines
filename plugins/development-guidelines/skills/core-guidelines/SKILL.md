@@ -22,8 +22,8 @@ A change either refactors or changes behaviour, never both; behaviour is unchang
 
 1. **Refactor first, then change behaviour.** Land a pure refactor (tests unchanged and passing), then the behaviour change on top as its own commit or pull request.
 2. **If you are not explicitly refactoring, leave the surrounding code alone.** No renames, reformatting, extracted helpers or "while I'm here" cleanups next to a fix; refactor first, or later in its own change.
-4. A refactor changes no test's expectations. If an expected result has to change, it is a behaviour change.
-5. **Plan a large refactor before writing it.** Anything that spans several modules, moves ownership of state or locks, or takes more than a few pull requests gets a written plan, reviewed before the first line of code. The plan names:
+3. A refactor changes no test's expectations. If an expected result has to change, it is a behaviour change.
+4. **Plan a large refactor before writing it.** Anything that spans several modules, moves ownership of state or locks, or takes more than a few pull requests gets a written plan, reviewed before the first line of code. The plan names:
     - the target design, with a diagram of the components and what calls what;
     - the ordered steps, each landing on its own with tests green;
     - the model work that lands ahead of each step, for stateful code;
@@ -142,7 +142,7 @@ Everything from outside the process is hostile until validated: requests, peers,
 Use a recognised pattern where its problem is yours, and name it in the package documentation. In use:
 
 1. **Functional core, imperative shell**: side-effect-free machines (no locks, clocks, goroutines or I/O) return effects as data, and exclusions over I/O are handles; one thin shell with one leaf lock steps them and performs the effects. One effect switch handles every effect; each effect has one delivery contract (idempotent, versioned, acknowledged, notify-only) and one behaviour, never chosen by its fields, or becomes state. **Every input is atomic: it is applied in full or rejected.** A rejected input returns an error, changes no state and returns no effects. Check everything that can reject before changing anything. Every machine has a Mermaid state diagram, and every shell a Mermaid sequence diagram. A port's outcome returns to the machine as an input named for what happened (`InsertFailed`), never for the reaction (`RecoverFailedInsert`); success and failure are separate inputs, and the machine, not the shell, decides the response.
-2. **Handles**: an obligation that outlives a call is a value from `Start`, closed by `End`; holding it is the proof. Nothing in the language makes a caller end a handle, so three things do:
+2. **Handles**: an obligation that outlives a call is a value from `Start`, closed by `End`; holding it is the proof. Nothing in the language makes a caller end a handle, so four things do:
     1. **Documentation.** `Start` says the caller must end the handle on every path, immediately after a successful start (`defer h.End()`), what the held handle blocks (writers, Close), and what the holder must not wait on while holding it. Every interface that passes the handle on repeats the obligation.
     2. **`End` is idempotent.** A second `End`, from a `defer` after an explicit `End`, from a copy of the handle, or from another goroutine, does nothing and is safe; only the first releases.
     3. **The model.** Every acquisition in the model releases on every path, including errors and cancellation, and the model checks that Close returns only after every handle ends.

@@ -5,7 +5,7 @@ description: SQL rules for writing, migrating or reviewing code that talks to a 
 
 # SQL guidelines
 
-Database applications of `core-guidelines` (untrusted input, errors, I/O, lifecycle), for any host language and engine. Every rule has a Do and Don't example in [references/examples.md](../sql-examples/SKILL.md); the host language there is Go with `database/sql`, and the same shapes apply elsewhere.
+Database applications of `core-guidelines` (untrusted input, errors, I/O, lifecycle), for any host language and engine. Every rule has a Do and Don't example in [sql-examples](../sql-examples/SKILL.md); the host language there is Go with `database/sql`, and the same shapes apply elsewhere.
 
 ## Parameters ([examples](../sql-examples/SKILL.md#parameters))
 
