@@ -1,6 +1,11 @@
-# Go examples: Errors and untrusted input
+---
+name: go-examples-errors
+description: Do and Don't pairs for go-guidelines on error wrapping, secrets, cancellation, parsing and peer limits. Use when Go code does I/O or reads untrusted input.
+---
 
-Do and Don't pairs for the rules in [SKILL.md](../../SKILL.md); the [index](../examples.md) lists every topic. Identifiers are illustrative.
+# Go examples: errors and untrusted input
+
+Do and Don't pairs for the rules in [go-guidelines](../go-guidelines/SKILL.md). Identifiers are illustrative.
 
 ## Errors
 
@@ -111,7 +116,7 @@ if err != nil {
 
 ## Cancellation
 
-Do: return a cancellation without logging it; log a failure of one job and go on; return a fatal failure to the group that runs the loop ([goroutine failure](concurrency.md#goroutine-failure)).
+Do: return a cancellation without logging it; log a failure of one job and go on; return a fatal failure to the group that runs the loop ([goroutine failure](../go-examples-runtime/SKILL.md#goroutine-failure)).
 
 ```go
 func (c *Consumer) loop(ctx context.Context) error {
@@ -159,7 +164,7 @@ func parseLimit(s string) (Limit, error) {
 }
 ```
 
-SQL examples (parameters, static query text with an allowlisted sort, result sets) are in [`sql-guidelines`](../../../sql-guidelines/references/examples.md).
+SQL examples (parameters, static query text with an allowlisted sort, result sets) are in [`sql-guidelines`](../sql-examples/SKILL.md).
 
 Don't: user input pasted into SQL and a shell, with no bound on the body.
 

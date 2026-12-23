@@ -4,11 +4,21 @@ A Claude Code plugin with coding guidelines that Claude loads when writing, refa
 
 | Skill | Loads when | Holds |
 | --- | --- | --- |
-| `core-guidelines` | any code work | language-neutral rules and the review checklist; refactor steps, model-driven development (the loop, the gate before code, contracts both ways, keeping model and code in sync), the design-pattern catalogue, concurrency detail and the nomenclature in `references/` |
-| `go-guidelines` | Go code | Go rules, including lifecycle forms, effect unions, injected clocks and Prometheus metrics; Do and Don't examples in topic files under `references/examples/`, indexed by `references/examples.md` |
-| `sql-guidelines` | code that talks to a relational database, in any language | parameters, static query text, bounded reads, transactions, migrations, indexes, NULL, result sets, dialects, generated query code; examples in `references/examples.md` |
-| `shell-guidelines` | shell commands run by an agent, and shell scripts | one command per call, quoting, zsh versus bash, exit status, background runs, macOS versus GNU tools, file edits, git and gh, guards, scratch cleanup, agent commands versus scripts; examples in `references/examples.md` |
-| `tla-guidelines` | TLA+ specs and TLC configs | modelling real code (goroutines, channels, locks), the model-first workflow, decomposing formulas into predicates, trace export and corpus replay, TLC performance and safe runs; helper scripts `check-configs` (run every config through TLC and check each verdict) and `tla-outline` (list a spec's top-level definitions) in `scripts/`; examples in `references/examples.md`; coverage matrix and fidelity, reductions, trace corpus and violation triage in `references/` |
+| `core-guidelines` | any code work | language-neutral rules; the nomenclature in `references/` |
+| `core-patterns` | stateful or concurrent code | the design-pattern catalogue and concurrency detail |
+| `core-refactoring` | a refactor, or its review | commits of a refactor, replacing a lock, tests across a reshape |
+| `core-model-driven` | a stateful change that starts from a model | the loop, the gate before code, contracts both ways, keeping model and code in sync |
+| `go-guidelines` | Go code | Go rules, including lifecycle forms, effect unions, injected clocks and Prometheus metrics |
+| `go-examples-style`, `-interfaces`, `-errors`, `-runtime`, `-lifecycle`, `-testing`, `-scope`, `-diagrams` | Go code on that topic | Do and Don't pairs for the Go rules |
+| `sql-guidelines` | code that talks to a relational database, in any language | parameters, static query text, bounded reads, transactions, migrations, indexes, NULL, result sets, dialects, generated query code |
+| `sql-examples` | SQL work | Do and Don't pairs for the SQL rules |
+| `shell-guidelines` | shell commands run by an agent, and shell scripts | one command per call, quoting, zsh versus bash, exit status, background runs, macOS versus GNU tools, file edits, git and gh, guards, scratch cleanup, agent commands versus scripts |
+| `shell-examples` | shell scripts and long commands | Do and Don't pairs for the shell rules |
+| `tla-guidelines` | TLA+ specs and TLC configs | modelling real code, the model-first workflow, formulas, TLC performance and safe runs; helper scripts `check-configs` and `tla-outline` in `scripts/` |
+| `tla-examples` | writing or reviewing a spec | Do and Don't pairs for the TLA+ rules, and the state-space reductions |
+| `tla-replay` | coverage, trace replay, a violation | the coverage matrix and fidelity, trace corpora, violation triage, with examples |
+
+Rules and examples are separate skills so that a subagent preloads the examples its role needs: preloading brings in a `SKILL.md`, never the files it links to.
 
 
 ## Install
@@ -32,25 +42,22 @@ plugins/development-guidelines/
   .claude-plugin/plugin.json
   skills/
     core-guidelines/SKILL.md
-    core-guidelines/references/{refactoring,model-driven,patterns,concurrency,nomenclature}.md
+    core-guidelines/references/nomenclature.md
+    core-{patterns,refactoring,model-driven}/SKILL.md
     go-guidelines/SKILL.md
     go-guidelines/references/nomenclature.md
-    go-guidelines/references/examples.md        (index)
-    go-guidelines/references/examples/*.md      (one file per topic)
-    sql-guidelines/SKILL.md
-    sql-guidelines/references/examples.md
-    shell-guidelines/SKILL.md
-    shell-guidelines/references/examples.md
+    go-examples-*/SKILL.md                      (one skill per topic)
+    {sql,shell}-guidelines/SKILL.md
+    {sql,shell}-examples/SKILL.md
     tla-guidelines/SKILL.md
-    tla-guidelines/references/examples.md
-    tla-guidelines/references/{coverage,reductions,corpus,triage}.md
     tla-guidelines/scripts/{check-configs,tla-outline,test_scripts.py,testdata/}
+    tla-{examples,replay}/SKILL.md
 ```
 
 ## Adding a language
 
 1. Create `skills/<language>-guidelines/SKILL.md` with a `description` naming the language, its file extensions and the topics it covers.
-2. State how each core rule applies in that language, plus rules that exist only there. Keep `SKILL.md` to rules; put every Do and Don't pair in `references/examples.md`, one section per rule, and link to it. Once that file passes about 600 lines, split it into topic files under `references/examples/` and keep `examples.md` as their index.
+2. State how each core rule applies in that language, plus rules that exist only there. Keep `SKILL.md` to rules; put every Do and Don't pair in a `<language>-examples` skill, one section per rule, and link to it. Once that passes about 600 lines, split it into one skill per topic.
 3. Add the skill to the table above and bump `version` in `plugin.json`.
 
 

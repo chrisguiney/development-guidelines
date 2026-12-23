@@ -1,6 +1,11 @@
-# Go examples: Testing
+---
+name: go-examples-testing
+description: Do and Don't pairs for go-guidelines on component, table, property and fuzz tests and mutation proofs. Use when writing or reviewing Go tests.
+---
 
-Do and Don't pairs for the rules in [SKILL.md](../../SKILL.md); the [index](../examples.md) lists every topic. Identifiers are illustrative.
+# Go examples: testing
+
+Do and Don't pairs for the rules in [go-guidelines](../go-guidelines/SKILL.md). Identifiers are illustrative.
 
 ## Testing
 
@@ -44,7 +49,7 @@ func TestWorkerFlushesOnTick(t *testing.T) {
 
 ## Table tests
 
-Do: one case per entry, named, run as a subtest. The case table lives inside the test function; its data lines do not count toward the function-length cap ([size caps](size.md#size-caps)).
+Do: one case per entry, named, run as a subtest. The case table lives inside the test function; its data lines do not count toward the function-length cap ([size caps](../go-examples-style/SKILL.md#size-caps)).
 
 ```go
 func TestFee(t *testing.T) {
@@ -241,4 +246,3 @@ Don't: positional rows, which break or change meaning when the struct's fields m
 ```go
 	{"another slot", NewPoint(7, hash(1)), NewPoint(8, hash(1)), false},
 ```
-

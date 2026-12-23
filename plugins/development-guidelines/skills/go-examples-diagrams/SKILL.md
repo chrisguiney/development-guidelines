@@ -1,6 +1,11 @@
-# Go examples: Diagrams
+---
+name: go-examples-diagrams
+description: Do and Don't pairs for go-guidelines on state and sequence diagrams in a package README. Use when a Go machine, shell or its README changes.
+---
 
-Do and Don't pairs for the rules in [SKILL.md](../../SKILL.md); the [index](../examples.md) lists every topic. Identifiers are illustrative.
+# Go examples: diagrams
+
+Do and Don't pairs for the rules in [go-guidelines](../go-guidelines/SKILL.md). Identifiers are illustrative.
 
 ## Diagrams
 

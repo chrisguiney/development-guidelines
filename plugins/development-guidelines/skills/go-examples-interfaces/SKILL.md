@@ -1,6 +1,11 @@
-# Go examples: Interfaces and pure computation
+---
+name: go-examples-interfaces
+description: Do and Don't pairs for go-guidelines on consumer interfaces, Ports and pure functions apart from I/O. Use when Go code gains or changes an interface or a dependency.
+---
 
-Do and Don't pairs for the rules in [SKILL.md](../../SKILL.md); the [index](../examples.md) lists every topic. Identifiers are illustrative.
+# Go examples: interfaces and pure computation
+
+Do and Don't pairs for the rules in [go-guidelines](../go-guidelines/SKILL.md). Identifiers are illustrative.
 
 ## Interfaces
 

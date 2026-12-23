@@ -1,6 +1,11 @@
-# Go examples: Scope of a change
+---
+name: go-examples-scope
+description: Do and Don't pairs for go-guidelines on splitting refactors, moves and fixes into commits. Use when planning or reviewing Go commits.
+---
 
-Do and Don't pairs for the rules in [SKILL.md](../../SKILL.md); the [index](../examples.md) lists every topic. Identifiers are illustrative.
+# Go examples: scope of a change
+
+Do and Don't pairs for the rules in [go-guidelines](../go-guidelines/SKILL.md). Identifiers are illustrative.
 
 ## Scope of a change
 

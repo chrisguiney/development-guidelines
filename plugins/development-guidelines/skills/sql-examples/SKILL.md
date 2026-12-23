@@ -1,6 +1,11 @@
+---
+name: sql-examples
+description: Do and Don't pairs for each sql-guidelines rule. Use when writing or reviewing SQL or database access code.
+---
+
 # SQL examples
 
-Do and Don't pairs for the rules in [SKILL.md](../SKILL.md). Host code is Go with `database/sql`; identifiers are illustrative. Go layout follows `go-guidelines`.
+Do and Don't pairs for the rules in [SKILL.md](../sql-guidelines/SKILL.md). Host code is Go with `database/sql`; identifiers are illustrative. Go layout follows `go-guidelines`.
 
 ## Parameters
 

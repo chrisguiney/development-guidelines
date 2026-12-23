@@ -1,14 +1,13 @@
+---
+name: core-model-driven
+description: The model-first loop behind core-guidelines - the gate before code, contracts both ways, keeping model and code in sync. Use when a change to stateful code starts from or checks against a model.
+---
+
 # Model-driven development
 
-Detail for the "Model first" rules in [SKILL.md](../SKILL.md#model-first). The model is the first place a design exists and the last place a change is finished. This page covers the loop that keeps a model and a codebase in step, the gate a change passes before code starts, how constraints move between the two, and who updates what. The specification rules are in [`tla-guidelines`](../../tla-guidelines/SKILL.md); the language skills carry the code forms.
-
-It applies to stateful code: anything whose correctness depends on interleaving, ordering, lifecycle, locks, exclusion or a state machine. Pure computation goes straight to a failing test.
+Detail for the "Model first" rules in [SKILL.md](../core-guidelines/SKILL.md#model-first). The specification rules are in [`tla-guidelines`](../tla-guidelines/SKILL.md); the language skills carry the code forms.
 
 ## The loop
-
-```text
-model  ->  test  ->  code  ->  review  ->  model
-```
 
 1. **Model.** The change is made in the spec first and checked there: reshape, fails, passes, mutation (below).
 2. **Test.** The model says what to test: a test that reproduces each counterexample, a property test named for each invariant, and the replay of the regenerated trace corpus. The tests fail on the present code for the reason the model gives.
@@ -24,8 +23,7 @@ The loop is the same for the three kinds of work; what "fails" means differs.
 | Refactor | the new shape behind a constant; the old shape stays as a control | every existing Bug config keeps its verdict on both shapes; a defect the refactor keeps still fails | the new shape passes, and reaches the same states as the old with new features off | every guard the new shape adds |
 | Defect or behaviour change | the fix behind a constant | the code as it is fails the named property | the fix passes | the fix removed is the as-is config; plus one per new guard |
 
-- **In a refactoring loop, every design change goes into the model first, however small it looks in the code.** Moving a lock, splitting a step in two, turning a call into an effect, changing who answers a port: each is a reshape in the spec, checked, before the code is touched. Drift is then bounded by one change, and a design that does not work is found for the price of a spec edit.
-- A refactor's stages run move, then model, then reshape ([refactor steps](refactoring.md#commits)). A move changes no behaviour and needs no model change beyond re-pinning line references; the model of a reshape is finished before the reshape's first commit.
+- **Design changes, however small:** moving a lock, splitting a step in two, turning a call into an effect, changing who answers a port: each is a reshape in the spec, checked, before the code is touched.
 - Design questions are settled in the model, not in review of the code. Where two shapes are in dispute, both go behind a switch and the configs show what each fails.
 
 ## Done in the model
@@ -51,11 +49,9 @@ The dispatch for the code change then carries, as facts: the model commit; the n
     - If the model was right and the code diverged, the replay or a property test should have caught it; add the missing one.
 - A change that cannot affect the model (a rename, a log line, a comment) gets one line in the spec's README saying why, so the next reader does not have to decide again.
 - Fixes found by other means (a golden file, reference vectors, a production trace) are modelled too, where the rule is stateful: the acceptance rule goes in the spec so the defect shows there.
-- A review of the model itself is a review of faithfulness, not of TLA+ style ([reviewing a spec](../../tla-guidelines/references/triage.md#reviewing-a-spec)).
+- A review of the model itself is a review of faithfulness, not of TLA+ style ([reviewing a spec](../tla-replay/SKILL.md#reviewing-a-spec)).
 
 ## Contracts both ways
-
-The model's constraints and the code's assertions are one set of contracts, written twice. Each is carried across, in both directions, and the pairing is recorded.
 
 **Model into code.**
 
@@ -83,12 +79,9 @@ The model's constraints and the code's assertions are one set of contracts, writ
 
 Rules:
 
-- **Every model invariant has a code check or a named test, and every code assertion has a model counterpart or a recorded reason why not.** The pairing is a table in the spec's README or the coverage matrix: invariant, code check or test, the mutation on each side.
+- The invariant/assertion pairing is a table in the spec's README or the coverage matrix: invariant, code check or test, the mutation on each side.
 - Acceptable reasons for no counterpart: the assertion is over pure computation; it is observation only; the component it guards is outside the modelled set (recorded as a gap, with the next model that will take it).
-- A check holds in every legal state, shutdown interleavings included. Check it in the model before writing it in the code; one that fires on a legal path is a defect in the check.
 - The pair shares its mutation: the guard removed in the spec fails the invariant, and the same guard removed in the code fails the named test or trips the check.
-- A check that restates the line above it carries nothing across. A check relates several fields, state to an exclusion, or state to its history.
-- Go: `check.Pre`, `check.Post` and `check.Slow` under the `debug` build tag ([Go assertions](../../go-guidelines/SKILL.md#assertions-examples)).
 
 ## Keeping in sync
 
@@ -115,4 +108,4 @@ Rules:
 
 ## Catching up
 
-Code that started without a model is brought under one by inventory, risk and a coverage matrix, in that order: [coverage and fidelity](../../tla-guidelines/references/coverage.md). Until a row is covered, changes to its code still go model first: the change is the reason to model that row now.
+Inventory, then risk, then the coverage matrix: [coverage and fidelity](../tla-replay/SKILL.md). Until a row is covered, changes to its code still go model first: the change is the reason to model that row now.

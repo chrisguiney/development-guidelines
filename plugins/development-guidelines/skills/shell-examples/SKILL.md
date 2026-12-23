@@ -1,6 +1,11 @@
+---
+name: shell-examples
+description: Do and Don't pairs for each shell-guidelines rule. Use when writing a shell script or a long agent command.
+---
+
 # Shell examples
 
-Do and Don't pairs for the rules in [SKILL.md](../SKILL.md). Paths and names are illustrative. "Agent" means a command run through a shell tool. "Script" means a file run with `bash`.
+Do and Don't pairs for the rules in [SKILL.md](../shell-guidelines/SKILL.md). Paths and names are illustrative. "Agent" means a command run through a shell tool. "Script" means a file run with `bash`.
 
 ## Each call stands alone
 

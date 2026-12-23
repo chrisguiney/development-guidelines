@@ -1,10 +1,307 @@
-# Go examples: Layout and comments
+---
+name: go-examples-style
+description: Do and Don't pairs for go-guidelines on naming, functions, size caps, layout and comments. Use when writing or reviewing Go.
+---
 
-Do and Don't pairs for the rules in [SKILL.md](../../SKILL.md); the [index](../examples.md) lists every topic. Identifiers are illustrative.
+# Go examples: naming, size and layout
 
-## Layout
+## Go examples: Naming, functions and results
 
-### Package documentation
+Do and Don't pairs for the rules in [go-guidelines](../go-guidelines/SKILL.md). Identifiers are illustrative.
+
+### Naming
+
+Do:
+
+```go
+package cache
+
+type Store struct{ ... }
+
+func (s *Store) Put(e Entry) error
+```
+
+Don't:
+
+```go
+package cache
+
+type CacheEntryStorageManager struct{ ... }
+
+func (m *CacheEntryStorageManager) PutCacheEntryIntoStore(newCacheEntryToStore CacheEntry) error
+```
+
+Do: a function that does work starts with a verb; nouns are for accessors.
+
+```go
+func (m *Machine) applyTurnEffects(fx []turns.Effect) []Effect
+func (m *Machine) recordRequest(t turns.Ticket, fx []turns.Effect) []Effect
+func (m *Machine) View() View
+```
+
+Don't: a noun or participle that reads as a getter but mutates state.
+
+```go
+func (m *Machine) turnEffects(fx []turns.Effect) []Effect
+func (m *Machine) requested(t turns.Ticket, fx []turns.Effect) []Effect
+```
+
+#### Type aliases
+
+Do: a moved type keeps its old name through an alias, marked deprecated, so callers move in their own time.
+
+```go
+package store
+
+// Entry is the old name of entry.Entry.
+//
+// Deprecated: use entry.Entry.
+type Entry = entry.Entry
+```
+
+Don't: a defined type in place of the alias, or the old name deleted in the move. A defined type has none of the original's methods and needs a conversion at every call; a deletion breaks every caller at once.
+
+```go
+type Entry entry.Entry // a new type, not the old one
+```
+
+### Functions
+
+Do: guard clauses keep the happy path at one level.
+
+```go
+func (s *Store) Load(key string) (Entry, error) {
+	if key == "" {
+		return Entry{}, ErrNoKey
+	}
+
+	raw, err := s.db.Get(key)
+	if err != nil {
+		return Entry{}, fmt.Errorf("get %q: %w", key, err)
+	}
+
+	return decode(raw)
+}
+```
+
+Don't: each check pushes the work one level deeper.
+
+```go
+func (s *Store) Load(key string) (Entry, error) {
+	if key != "" {
+		raw, err := s.db.Get(key)
+		if err == nil {
+			return decode(raw)
+		} else {
+			return Entry{}, err
+		}
+	}
+	return Entry{}, ErrNoKey
+}
+```
+
+Do: choose the mode once, at construction.
+
+```go
+type verifier interface{ Verify(b Block) error }
+
+func newVerifier(trusted bool) verifier {
+	if trusted {
+		return skipVerifier{}
+	}
+
+	return fullVerifier{}
+}
+```
+
+Don't: branch on a flag at every step.
+
+```go
+func (p *Processor) step(b Block) error {
+	if !p.opts.Trusted {
+		// verify
+	}
+	// ...
+	if !p.opts.Trusted && p.opts.Strict {
+		// verify again
+	}
+}
+```
+
+### Results
+
+Do: a result with several parts is a named struct.
+
+```go
+// Claim is the outcome of one claim on the queue.
+type Claim struct {
+	// Job is the claimed job.
+	Job Job
+
+	// Attempt counts claims of this job, starting at 1.
+	Attempt int
+
+	// Deadline is when the claim lapses unless renewed.
+	Deadline time.Time
+}
+
+func (q *Queue) Claim(now time.Time) (Claim, error)
+```
+
+Don't: positional results the caller must keep in order.
+
+```go
+func (q *Queue) Claim(now time.Time) (Job, int, time.Time, error)
+```
+
+## Go examples: Size caps
+
+Do and Don't pairs for the rules in [go-guidelines](../go-guidelines/SKILL.md). Identifiers are illustrative.
+
+### Size caps
+
+Do: when a cap blocks a change, factor the behaviour out into a type with one job. Here a peer's retry bookkeeping becomes its own value, and the peer calls it.
+
+```go
+// backoff is one peer's retry schedule.
+type backoff struct {
+	// failures counts attempts since the last success.
+	failures int
+
+	// first is the delay after the first failure; each failure doubles it.
+	first time.Duration
+
+	// limit caps the delay.
+	limit time.Duration
+}
+
+// fail records a failure and returns the delay before the next attempt.
+func (b *backoff) fail() time.Duration {
+	b.failures++
+
+	return min(b.first<<(b.failures-1), b.limit)
+}
+
+// succeed resets the schedule.
+func (b *backoff) succeed() {
+	b.failures = 0
+}
+```
+
+```go
+func (p *Peer) redial(ctx context.Context) error {
+	if err := p.pause(ctx, p.retry.fail()); err != nil {
+		return err
+	}
+
+	return p.dial(ctx)
+}
+```
+
+Each dodge below meets the number and misses the point. None is a substitute for the Do above.
+
+Don't: count a dependency bundle as one dependency to beat the cap. `Ports` is how dependencies arrive ([ports](../go-examples-interfaces/SKILL.md#ports)), but each field counts: this component still has nine dependencies, and calling it one argument hides that from review.
+
+```go
+// Ports is everything Writer needs, so New takes one argument.
+type Ports struct {
+	Store   Store
+	Clock   Clock
+	Sink    Sink
+	Index   Index
+	Cache   Cache
+	Peers   Peers
+	Fees    Fees
+	Metrics *Metrics
+	Logger  *slog.Logger
+}
+
+func New(p Ports) *Writer
+```
+
+Don't: a grab-bag result struct, or out-parameters, to beat the result count. Unrelated outputs mean the function does several jobs; the struct names no one thing.
+
+```go
+type loadResult struct {
+	Entry   Entry
+	Hit     bool
+	Evicted []string
+	Err     error
+}
+
+func (c *Cache) load(key string) loadResult
+func (c *Cache) load2(key string, hit *bool, evicted *[]string) (Entry, error)
+```
+
+Don't: embedding, or a sub-struct that holds the same methods, to beat a method cap. Embedded methods are promoted, so `Peer` still offers all 26, and moving methods one level down splits no job.
+
+```go
+type Peer struct {
+	peerIO   // 14 methods
+	peerSync // 12 methods
+}
+```
+
+Don't: closures, or positional `step1`/`step2` helpers sharing one mutable struct, to beat length or depth. It is still one function: every helper reads and writes all of the shared state, so none can be read, tested or reused alone.
+
+```go
+func (s *Sync) run(ctx context.Context) error {
+	var r runState
+
+	if err := s.step1(ctx, &r); err != nil {
+		return err
+	}
+
+	return s.step2(ctx, &r)
+}
+```
+
+Don't: bigger files to beat the files-per-package cap. The package still does as much; each file now holds several jobs.
+
+```text
+peer/all.go   4,100 lines, merged from nine files to stay under 25 per package
+```
+
+Don't: hoist a test's case table into a package variable to beat the length cap. The table's data lines already do not count, and a package variable is shared by every test in the package, which any of them can change.
+
+```go
+var feeTests = []struct {
+	name string
+	size int
+	want uint64
+}{
+	// ...
+}
+```
+
+Don't: a toggle method to merge two operations into one call. The call's meaning now depends on what was called before it.
+
+```go
+func (q *Queue) SetDraining(on bool)
+
+func (q *Queue) Admit(r Request) []Effect // refuses or queues, depending on SetDraining
+```
+
+Don't: inline a helper into its callers to beat a method count. The logic is now in two places, the callers grew, and the job count is unchanged.
+
+```go
+func (q *Queue) Tick(now time.Time) []Effect {
+	// expire, copied from Deliver
+	for len(q.waiting) > 0 && q.waiting[0].deadline.Before(now) {
+		// ...
+	}
+
+	// ...
+}
+```
+
+## Go examples: Layout and comments
+
+Do and Don't pairs for the rules in [go-guidelines](../go-guidelines/SKILL.md). Identifiers are illustrative.
+
+### Layout
+
+#### Package documentation
 
 Do: `doc.go` holds the package comment and nothing else.
 
@@ -42,7 +339,7 @@ type Store struct{ ... }
 package cache
 ```
 
-### File order
+#### File order
 
 Do: constants, variables (interface checks included), aliases, interfaces, exported types, unexported types, free functions; exported before unexported; each type followed by its constructor and methods. A free constructor (`NewPool`, `newIdle`) is the one free function that does not go last: it sits directly after its type.
 
@@ -123,7 +420,7 @@ func (r Ranges) Done(id ID) error { ... }
 
 Don't: one file per handle with a name that says nothing about what it holds (`shell_ranges.go`, `shell_route.go`), or the issuing method beside the handle instead of in the shell's file.
 
-### Var blocks
+#### Var blocks
 
 Do:
 
@@ -143,7 +440,7 @@ var skipped int
 var seen = make(map[string]bool)
 ```
 
-### Blank lines
+#### Blank lines
 
 Do: each step stands on its own.
 
@@ -241,7 +538,6 @@ func (m *Machine) Finish() (Result[None], error) {
 	return Result[None]{Effects: out}, nil
 }
 ```
-
 
 Do: the lock prologue, each block and the final return stand apart.
 
@@ -345,7 +641,7 @@ func (s *Shell) pending(t turns.Ticket) <-chan struct{} {
 }
 ```
 
-### Comment spacing
+#### Comment spacing
 
 Do: a blank line before each comment, except the block's first line.
 
@@ -380,7 +676,7 @@ func (q *Queue) admit(now time.Time) []Effect {
 }
 ```
 
-### Struct literals
+#### Struct literals
 
 Do:
 
@@ -398,7 +694,7 @@ Don't:
 e := Entry{Key: key, Value: raw, Written: now}
 ```
 
-### Loop setup
+#### Loop setup
 
 Do: the line that sets the loop up stays with it.
 
@@ -411,7 +707,7 @@ for _, a := range tc.arrivals {
 got, ok := b.Measure(conn(tc.from))
 ```
 
-### Building structs
+#### Building structs
 
 Do: compute every field, then build the value once.
 
@@ -445,7 +741,7 @@ func NewWorker(p Ports, every time.Duration) *Worker {
 }
 ```
 
-### Field comments
+#### Field comments
 
 Do: each field says what it holds and how it is used.
 
@@ -469,7 +765,7 @@ type Worker struct {
 }
 ```
 
-### Exported fields
+#### Exported fields
 
 Do: plain data exports every field; a type with behaviour exports none.
 
@@ -508,7 +804,7 @@ type Pool struct {
 }
 ```
 
-## Step comments
+### Step comments
 
 Do: one short line per step, saying why it runs and what it buys.
 
@@ -605,7 +901,7 @@ func (m *Machine) PublishDone(id uint64) (Result[None], error) {
 }
 ```
 
-## Comments
+### Comments
 
 Do:
 
@@ -627,7 +923,7 @@ s.mu.Unlock()
 s.tip.Publish(next)
 ```
 
-## Long comments
+### Long comments
 
 Do: past four lines, one idea per paragraph, and the cases as bullets.
 
@@ -655,7 +951,7 @@ Don't: one block of prose that hides the cases in a sentence.
 func (q *queue) drainPending() {
 ```
 
-## Constants
+### Constants
 
 Do: each constant says what it represents and what it is for; a chosen value says why.
 

@@ -1,8 +1,15 @@
-# TLA+ examples
+---
+name: tla-examples
+description: Do and Don't pairs for tla-guidelines on modelling, formulas, liveness and performance, and the state-space reductions. Use when writing or reviewing a spec.
+---
 
-Do and Don't pairs for the rules in [SKILL.md](../SKILL.md). Specs model Go; operator names follow a shared `GoConcurrency` module where one helps.
+# TLA+ examples and reductions
 
-## Model-first
+## TLA+ examples
+
+Do and Don't pairs for the rules in [SKILL.md](../tla-guidelines/SKILL.md). Specs model Go; operator names follow a shared `GoConcurrency` module where one helps.
+
+### Model-first
 
 Do: reproduce the defect as a failing config before touching the code.
 
@@ -25,28 +32,7 @@ Then the Go test that fails for the reason TLC printed, then the fix.
 
 Don't: rerun the flaky test in a loop for an hour, then write the model afterwards to match the fix you already chose.
 
-## Traceability
-
-Do:
-
-```tla
-(***************************************************************************)
-(* Models dingo node.go at a0d5b50a4.                                      *)
-(*   StartWriter   node.go:1397  indexer writer started under the gate     *)
-(*   FailLater     node.go:1412  a later startup step returns an error     *)
-(*   Rollback      node.go:1602  cleanupFailedStartup closes the store     *)
-(*   ReleaseGate   node.go:1610  gate released after rollback              *)
-(***************************************************************************)
-```
-
-```markdown
-| Id | Code | Model | Why | Config |
-| D44 | stall clock sampled every 30 s | clock advanced on applied tip | the sample is the bug | AntiFlapPinSampledStampBug |
-```
-
-Don't: a spec with no commit and no line references. When the code moves, nobody can tell which actions still describe it.
-
-## Goroutines
+### Goroutines
 
 Do: one process per goroutine, so their steps interleave.
 
@@ -66,7 +52,7 @@ Serve == /\ msg' = Read(conn)
          /\ conn' = Send(conn, Reply(msg'))   \* no interleaving between reader and sender
 ```
 
-## Channels
+### Channels
 
 Do: capacity, blocking and close semantics, with panics as checked states.
 
@@ -89,7 +75,7 @@ Send(ch, v) == buf' = [buf EXCEPT ![ch] = Append(@, v)]   \* never full, never c
 
 That model cannot find a blocked sender or a send-on-closed panic, which are the bugs channels cause.
 
-## Select default
+### Select default
 
 Do: `default` is enabled exactly when no other case is.
 
@@ -103,7 +89,7 @@ Notify == \/ /\ CanSend("done") /\ Send("done", 1)
 
 Don't: model the notify as always delivered; the lost wakeup disappears with it.
 
-## Broadcast
+### Broadcast
 
 Do: close-and-replace as a generation; reading the generation and waiting are separate steps.
 
@@ -116,7 +102,7 @@ Wait   == /\ pc[w] = "wait" /\ gen > seen[w]          \* woken only by a later c
 
 Don't: `Wait == pc[w] = "wait" /\ work # {}` checks the condition directly and never misses a wakeup the code can miss.
 
-## Locks
+### Locks
 
 Do: split the critical section where it can block.
 
@@ -129,7 +115,7 @@ Unlock  == holder = self /\ holder' = None
 
 Don't: `LockSendUnlock == CanSend("queue") /\ Send("queue", msg)` as one step: the lock is never observed held while the send blocks, so the deadlock with a goroutine that needs `mu` to drain the queue is unreachable.
 
-## Wait groups
+### Wait groups
 
 Do: a counter with `Add`, `Done` and a `Wait` enabled at zero, and a check that nothing outlives the join.
 
@@ -155,7 +141,7 @@ Finish(w) == pc' = [pc EXCEPT ![w] = "gone"]     \* no Done step, no counter
 Wait      == pc' = [pc EXCEPT !["owner"] = "joined"]
 ```
 
-## Timers
+### Timers
 
 Do: an armed timer fires at any later step; `Stop` and the fire race, and both orders are reachable.
 
@@ -173,7 +159,7 @@ Tick == now' = now + 1
 Fire == armed /\ now >= deadline /\ fired' = TRUE
 ```
 
-## Handles
+### Handles
 
 Do: handles are a count of obligations; `Close` is one process whose steps are refuse, then cancel and wait, then return.
 
@@ -220,7 +206,7 @@ Timeout == /\ closePc = "wait" /\ escalated
            /\ UNCHANGED <<held, refused, cancelled, escalated>>
 ```
 
-## Cancellation
+### Cancellation
 
 Do: cancellation is a flag each blocked step can take; a holder that sees it may finish its in-flight step before it ends.
 
@@ -247,15 +233,15 @@ CancelAll == /\ cancelled' = TRUE
              /\ UNCHANGED <<buf, closed, panicked>>
 ```
 
-## Bounded queues
+### Bounded queues
 
 Do: `Cap["sendQueue"] = 80` as in the code, or a small constant that still lets it fill in the model (2 or 3).
 
 Don't: `Cap["sendQueue"] = Infinity`, or a sequence with no capacity check.
 
-## Formulas
+### Formulas
 
-### Types
+#### Types
 
 Do: the tag says what the formula is, and the name follows from it.
 
@@ -288,7 +274,7 @@ Don't: a predicate that calls a step. Calling a step primes the variables it set
 IsBusy(w) == Take(w)
 ```
 
-### Action shape
+#### Action shape
 
 Do: the guard comes first, then the primed assignments, then the frame. The right side of each assignment is one call or one field.
 
@@ -358,7 +344,7 @@ Do: `Next` dispatches to steps by name, because it sets no variables of its own.
 Next == \E w \in Workers : Take(w) \/ Idle(w)
 ```
 
-### Frame
+#### Frame
 
 Do: every branch names its frame.
 
@@ -387,7 +373,7 @@ Dispatch(w) ==
 
 `closed'` is unconstrained in the `ELSE` branch.
 
-### Guards and predicates
+#### Guards and predicates
 
 Do: a guard shared by two actions is one named predicate.
 
@@ -411,7 +397,7 @@ SelectSend(ch, v) == /\ ~closed[ch] /\ Len(buf[ch]) < Cap[ch]
                      /\ UNCHANGED <<closed, panicked>>
 ```
 
-### Facts about inputs and built values
+#### Facts about inputs and built values
 
 Do: a fact about an input that an action uses more than once is a predicate of that input.
 
@@ -455,7 +441,7 @@ Answer(p, a) == /\ q' = [q EXCEPT ![p] = JoinQueue(WithoutEntry(q[p], 1), a)]
                 /\ UNCHANGED <<m, res>>
 ```
 
-### Branches and outcomes
+#### Branches and outcomes
 
 Do: a choice among values is a `CASE` in a fact, and the step reads it.
 
@@ -505,7 +491,7 @@ Dispatch(w) ==
     /\ UNCHANGED paused
 ```
 
-### Records
+#### Records
 
 Do: a multi-line record whose fields are names or operator calls.
 
@@ -536,7 +522,7 @@ NewFeedbackRecord(f, o) ==
      x       |-> StaleKind(f)]
 ```
 
-### Conditionals
+#### Conditionals
 
 Do: multi-line, with the sub-formulas named.
 
@@ -564,7 +550,7 @@ Do: a conditional that fits on one line stays on one line.
 Flag(o) == IF o.k = "End" THEN TRUE ELSE FALSE
 ```
 
-### Names
+#### Names
 
 Do: full words, predicates that start with `Is`, actions as verbs, values as facts, and the `Successor` and `Record` conventions.
 
@@ -611,9 +597,9 @@ Don't: a name that does not say what happens, so a reader has to ask "what is be
 Feed(p) == ...
 ```
 
-### Comments
+#### Comments
 
-### Tag order
+#### Tag order
 
 Do: `@type` first, with a blank comment line above it, then the other tags in the fixed order.
 
@@ -647,7 +633,6 @@ Don't: `@type` after the other tags.
 \*
 \* @type predicate
 ```
-
 
 Do: the prose says what the formula means to the design, `@literal` reads it aloud as a bulleted list, and each parameter, read, local and primed variable has its own tag.
 
@@ -690,7 +675,7 @@ Do: the same tags, aligned.
 \* @reads m.dg  the deadline generation now
 ```
 
-### Comment content
+#### Comment content
 
 Do: the explanation lives in the header, and the body has no inline comments.
 
@@ -803,7 +788,7 @@ Don't: lines that close early or run past the frame.
 (***************************************************************************)
 ```
 
-### Module header
+#### Module header
 
 Do: define the module's terms once, before the definitions, and use them in that sense everywhere.
 
@@ -816,7 +801,7 @@ Do: define the module's terms once, before the definitions, and use them in that
 
 Don't: use "ghost" for a variable the machine reads, or leave a term undefined.
 
-### Decomposition and verdicts
+#### Decomposition and verdicts
 
 Do: after a decomposition, run every config and compare each verdict and passing state count with the original.
 
@@ -827,7 +812,7 @@ BlockFetchCommandsX.cfg  bug   violated:Y     (before violated:Y)
 
 Don't: call a decomposition behaviour-preserving without the comparison. A clause rewritten during the split can drop a guard, and the passing configs then show a different state count. A Bug config that starts passing means the split removed the behaviour the bug needs.
 
-## Deadlock
+### Deadlock
 
 Do: keep the check on and name what the code waits for.
 
@@ -846,7 +831,7 @@ Next == \/ \E p \in Procs : Step(p)
 
 or `CHECK_DEADLOCK FALSE` with no reason in the cfg and no liveness property.
 
-## Fairness
+### Fairness
 
 Do: choose fairness per action, from how the code schedules it, and say why in the spec.
 
@@ -867,7 +852,7 @@ Spec == Init /\ [][Next]_vars /\ WF_vars(Next)
 Spec == Init /\ [][Next]_vars /\ \A p \in Procs : SF_vars(Step(p))   \* "so liveness passes"
 ```
 
-## Split configs
+### Split configs
 
 Do:
 
@@ -878,7 +863,7 @@ ConnLifecycleLiveness.cfg   PROPERTY EveryCallReturns   smaller constants, no SY
 
 Don't: one cfg with both, which forces single-threaded checking and rules out symmetry for the invariants.
 
-## Refinement
+### Refinement
 
 Do: an abstract interface spec, and a refinement check.
 
@@ -898,7 +883,7 @@ Compose `ChainSyncIface` with the muxer and handshake interfaces in the connecti
 
 Don't: paste the detailed chain-sync, block-fetch and muxer specs into one module; the product of their state spaces will not finish.
 
-## Performance
+### Performance
 
 Do: a fast config for iteration beside the real one.
 
@@ -909,7 +894,7 @@ BlockFetch.cfg:       Peers = {p1, p2, p3}  MaxBlocks = 4
 
 Don't: iterate on the large config and wait twenty minutes per edit.
 
-## Symmetry
+### Symmetry
 
 Do: model values, no CHOOSE, safety only.
 
@@ -932,7 +917,7 @@ Leader == CHOOSE p \in Peers : TRUE     \* breaks symmetry: TLC may report wrong
 
 or `SYMMETRY` on a config that also checks `PROPERTY EveryCallReturns`.
 
-## Construct, don't filter
+### Construct, don't filter
 
 Do:
 
@@ -946,7 +931,7 @@ Don't:
 Assignments == { a \in SUBSET (Items \X Workers) : IsFunction(a) }   \* 2^(|I|*|W|) candidates
 ```
 
-## Bind once
+### Bind once
 
 Do: bind a value that the step reads more than once, inside the arm that uses it.
 
@@ -977,7 +962,7 @@ This matters only where TLC evaluates `ENABLED`, which is in a config that check
 - `\E` works its set out at once and `LET` only when the value is read. Bind after the guards, in the `CASE` arm that uses the value, or an expression such as `Head(queue)` fails on an empty queue.
 - It works only in an action or a predicate. A `fact` that returns a value keeps its `LET`s.
 
-## Views
+### Views
 
 Do: a `VIEW` that drops only what no action reads, with the reason in the cfg.
 
@@ -995,7 +980,7 @@ Don't: a `VIEW` that drops state an action reads, added because the run was slow
 VIEW <<holder>>        \* drops waiting, which Grant reads
 ```
 
-## Verdicts
+### Verdicts
 
 Do: compare per config before and after any change.
 
@@ -1007,7 +992,7 @@ BlockFetchQueue.cfg             pass  1,204,331 states  pass  211,880 states    
 
 Don't: accept "all configs as expected" after an optimisation without checking that each Bug config still fails on the same property. A Bug config that starts passing means the optimisation removed the behaviour the bug needs.
 
-## Expect
+### Expect
 
 Do: name the property a Bug config must violate, and which kind of Bug config it is.
 
@@ -1029,7 +1014,7 @@ $ scripts/run-model.sh specs/pool
 
 Don't: accept any failure. After an edit that swaps an `INVARIANT` line or breaks a definition, the config still "fails as expected" and no longer shows its defect.
 
-## Planted bugs
+### Planted bugs
 
 Do: keep the design in one module, with the guard under its own name.
 
@@ -1078,7 +1063,7 @@ Answer(r) ==
     /\ Apply(r)
 ```
 
-## Cases
+### Cases
 
 Do: list the primed assignments once, and pick the case in a named value.
 
@@ -1123,7 +1108,7 @@ TakeAnswer(c) ==
     /\ TakeBlock(c) \/ TakeRangeEnd(c)
 ```
 
-## Constructors
+### Constructors
 
 Do: make a record in its constructor, from the things it is made of, and document each field there.
 
@@ -1153,7 +1138,7 @@ NewUnverifiedBlock(conn, hash, batch) ==
     [conn |-> conn, hash |-> hash, batch |-> batch]
 ```
 
-## Arguments
+### Arguments
 
 Do: give every value its own name, so that the step only lists them.
 
@@ -1189,7 +1174,7 @@ TakeBlock(c, block) ==
        /\ effects' = Append(effects, VerifyEffect(c, block))
 ```
 
-## Versions
+### Versions
 
 Do: write the result once, with a line for each field that changes.
 
@@ -1218,7 +1203,7 @@ PublishedBatch(batch) ==
 
 When a later step reads a field that an earlier one changed, its predicate says so by name. If the order still matters after that, the code has two steps there, and so has the model.
 
-## Parameters
+### Parameters
 
 Do: one formula for each thing the step changes, each taking the input. `TakeBlock` above has two parameters, and so has everything it calls.
 
@@ -1240,7 +1225,7 @@ TakeBlock(c, block) ==
 
 `caller` is not used, and three others only pass through. What is left is one formula with one parameter, `Published(newMachine)`, and the step can call that itself.
 
-## Size
+### Size
 
 Don't: move the primed assignments into a helper to make the step shorter. A reader at `TakeAnswer` can no longer see what the step changes.
 
@@ -1263,7 +1248,7 @@ TakeAnswer(c) ==
        /\ UNCHANGED peers
 ```
 
-## Mutations
+### Mutations
 
 Do: remove one guard and let the remaining actions produce the violation. `BuggyIsAnswerCurrent` above does this: it is `TRUE`, and `Answer` does the rest.
 
@@ -1276,140 +1261,86 @@ BuggySuccessorAnswers == answers + 2
 
 Such a config may stay as an illustration, labelled as one.
 
-## Trace export
+## Reductions
 
-Do: an action variable that the fingerprint leaves out.
+Detail for the "Reductions" rules in [SKILL.md](../tla-guidelines/SKILL.md#reductions-details). A reduction is any modelling choice that cuts distinct states or interleavings by asserting something about the code: an order, a canonical form, an interchangeability, an irrelevance, an atomicity. Each is a claim about the code, and a false one removes exactly the behaviours a bug lives in.
 
-```tla
-VARIABLES holder, waiting, act
-vars == <<holder, waiting, act>>
+### The reductions
 
-Grant(w) == /\ holder = None
-            /\ waiting # <<>> /\ Head(waiting) = w
-            /\ holder' = w
-            /\ waiting' = Tail(waiting)
-            /\ act' = NewGrantRecord(w)
+| Reduction | Cuts | The code must guarantee | Hides, when it does not |
+| --- | --- | --- | --- |
+| **Queue order**: a first-in-first-out sequence taken at the head, instead of a free pick from a set | every interleaving of the other pick orders | one consumer, taking in arrival order, under one lock or from one channel | out-of-order delivery, a second consumer, a requeue at the tail |
+| **Sort or canonical order**: a set kept as a sorted sequence, or a record normalised after each step | permutations of equal content | the code keeps the same order, or nothing reads the order | a bug in the insert position; anything that compares by position |
+| **Order as an unordered collection**: a bag or set where the code has a queue | orderings of the queue | nothing in the code or a property depends on the order | starvation, FIFO violations, head-of-line blocking |
+| **Symmetry** over model values | about n! | the elements are interchangeable: nothing ranks, orders or names one | anything decided by rank, id order or send order |
+| **`VIEW`** dropping a variable from the fingerprint | states that differ only there | no action and no checked property reads it | the behaviours reachable only from the merged states |
+| **Atomicity grouping**: several code steps as one action | the interleavings between them | no other process can step in between: one lock held throughout, or state no one else reaches | every bug between the steps; the classic is a fold across a lock release |
+| **Imposed order between processes**: one process's step enabled only after another's | orders the code cannot produce | a happens-before edge in the code: a join, a channel receive, a held exclusion | the race, if the edge is a habit of the scheduler and not a guarantee |
+| **Small constants** | everything larger | the bug needs no more than the bound | a per-item bound that coincides with the aggregate at one item; a wrap at three |
 
-Fingerprint == <<holder, waiting>>
-```
+Two of these pull in opposite directions, and both mistakes are common:
 
-```text
-PoolTrace.cfg:  VIEW Fingerprint
-```
+- A sequence where the code is unordered adds states that differ only in an order nothing reads. Use a bag.
+- A free pick where the code is ordered adds interleavings the code cannot perform, and traces a corpus replay cannot follow. Splitting inputs into commands and per-run feedback, with each run's feedback in a first-in-first-out queue, grows the state count if any run may take any entry; it shrinks again once the model takes entries in the order the code's executor already does.
 
-Don't: export traces from a spec with no action variable, so the replay has to guess which input each step was; or keep `act` in the fingerprint, which multiplies the state count by the number of actions.
+Model the order the code has, no more and no less.
 
-## Corpus replay
+### When a reduction is sound
 
-Do: a small, generated corpus of the action and the compared variables.
+All three, recorded in the cfg or the spec beside the reduction:
 
-```text
-testdata/model/
-  README.md                 generated by scripts/project-traces; do not edit
-  sim-0001.json             {"config": "PoolSmall", "steps": [{"act": "Grant", "holder": "w1", "waiting": 0, "settled": true}, ...]}
-  PoolGrantBug-cex.json
-  expected-divergence.md    PoolGrantBug-cex.json: step 7, Grant to w2 ahead of w1
-```
-
-Do: mark the steps where model and code agree on timing.
-
-```tla
-\* The code grants inside Release; the model grants in the following step.
-settled' = (holder' # None \/ waiting' = <<>>)
-```
-
-Don't: every variable of every state, hundreds of megabytes, and a few traces hand-edited until the replay passes.
-
-## Replay verdicts
-
-Do: one verdict per trace, and a ruling for every exception.
+1. **The code guarantees it.** Cite the file and line that makes it so: the single consumer loop, the sorted insert, the lock held across both steps, the join before the next start.
+2. **An assertion or test pins it in the code.** A postcondition that the queue is taken at the head, a self-check that the slice is sorted, a test that a second consumer is refused. If the code later loses the guarantee, the assertion fails; without it the model stays green and wrong (core [contracts both ways](../core-model-driven/SKILL.md#contracts-both-ways)).
+3. **The reduction is measured**, as below, and a control config keeps it off.
 
 ```text
-trace                     verdict    note
-sim-0001.json             clean
-PoolGrantBug-cex.json     diverged   at step 7, as the table expects
-PoolCloseBug-cex.json     skipped    violates a shell-step property; shell steps are not replayed
-PoolKindRule-sim.json     stopped    models the superseded kind-match rule; the code refuses step 4
+\* FetchFeedback.cfg
+\* Order = "fifo": a run takes its feedback at the head of its own queue.
+\* Code: executor.go cascade 102-125 applies a round's effects in order and
+\* executes their answers in order; one goroutine per run.
+\* Pinned by: check.Post in cascade (answers executed == answers queued, in
+\* order) and TestCascadeOrder.
+\* Control: FetchFeedbackFreeSmall.cfg, Order = "free", same invariants.
+CONSTANT Order = "fifo"
 ```
+
+Symmetry has its own conditions (model values, no `CHOOSE`, nothing ordered or named, no liveness), listed in [SKILL.md](../tla-guidelines/SKILL.md#performance). A `CHOOSE` of the least element to canonicalise a set orders it, and so rules symmetry out on that set.
+
+### When it hides bugs
+
+Don't reduce when:
+
+- **the order is only usual.** Goroutine start order, map iteration, arrival order across two connections, which of two timers fires first, which waiter a broadcast wakes: the scheduler's habit is not the code's guarantee;
+- **the reordering is the bug.** A model of a suspected out-of-order publish cannot assume publication order;
+- **something reads the canonical form.** A property or action that compares by position, takes "the first", or counts distinct entries sees the normalised value, not the code's;
+- **the grouped steps straddle a lock release, a blocking send or a wait.** That boundary is where every other process steps in;
+- **the dropped variable feeds a guard**, even indirectly through a definition;
+- **the constants make two bounds coincide.** One item, one connection or one batch often makes a per-item rule and an aggregate rule the same number, so the property is decided by whichever is checked first and the other is unpinned. Use the smallest constants at which they differ.
+
+A reduction added because a run was slow, with the justification written afterwards, is the pattern to refuse.
+
+### Measuring
+
+Record for every config, before and after any change to a spec: distinct states, depth, time and verdict (and for a Bug config, the property it fails on).
 
 ```text
-exception                     ruling
-Release before Bind           model learns the code: Release is refused with ErrNotBound
-waiters ordered by ID         model learns the code: the code sees only send order
-expired waiter keeps a slot   defect kept: pinned by TestExpiredWaiterKeepsSlot, fixed separately
+config                  before                     after                      note
+FetchTarget.cfg         pass  19,248,075  d 61     pass  9,611,204  d 61      halved: see proof
+FetchTargetForkBug.cfg  fails ForkNotLost          fails ForkNotLost          unchanged
+FetchSmall.cfg          pass  7,743  d 23          pass  7,743  d 23          feature off: unchanged
 ```
 
-Don't: a skip list with no reasons.
+- **With the new feature off, the count is unchanged.** A refactor of a spec that adds a switch leaves every old config at its old distinct-state count and depth when the switch is at its old value. A different number means the refactor changed the old behaviour.
+- **A drop needs a proof that no behaviour was lost.** Two parts:
+    1. **Equal reachable sets under a `VIEW`.** Define one projection onto the variables both versions share (the old spec's variables, expressed in the new one's). Run the old spec and the new one, new features off, each with that `VIEW`, and compare: the same number of distinct states at least, and the same set where the states can be dumped and diffed. A smaller set is a lost behaviour; a larger one is a new behaviour that should have been behind the switch.
+    2. **An ablation.** Put each reduction back alone and rerun. Each one's share of the drop is recorded, the shares account for the whole, and every verdict is the same with it on and off. A share nobody can attribute is a lost behaviour until found.
+- **A rise is explained too**: which new variable or interleaving it comes from, and whether a ghost variable belongs in the fingerprint.
+- **Every Bug config still fails on the same property.** One that starts passing means the reduction removed the behaviour the bug needs.
+- **Keep the control.** A config at small constants with the reduction off, checking the same properties, stays in the suite. When it and the reduced config disagree, the reduction is wrong.
+- A config whose trace needs both halves of a split stays unsplit, as a long-run config outside the routine check.
 
-```go
-var skip = map[string]bool{
-	"sim-0013.json": true,
-	"sim-0027.json": true,
-}
-```
+### Budgets
 
-## Coverage
-
-Do: check the corpus still reaches the key actions after regenerating it.
-
-```text
-$ scripts/project-traces --num 16 && scripts/corpus-coverage
-  Grant 412  Release 398  Expire 37  WaitAtCapacity 0     <- not covered
-$ scripts/project-traces --num 28 && scripts/corpus-coverage
-  Grant 701  Release 688  Expire 61  WaitAtCapacity 9
-```
-
-Do: before relying on a property, make the named thing happen and see it fail.
-
-```tla
-NoSendAfterClose == closed => sent = sentAtClose
-
-Dial == /\ ~closed            \* mutation: drop this guard
-        /\ conns' = conns \cup {NewConn}
-        /\ UNCHANGED <<closed, sent, sentAtClose>>
-
-\* If NoSendAfterClose still passes with the guard dropped, it covers
-\* queued sends only, not new connections.
-```
-
-Don't: trust a pass over a state the config never reaches.
-
-```text
-PoolSafety.cfg:  Capacity = 10  Waiters = {w1, w2}
-INVARIANT CapacityRespected      \* passes: two waiters can never fill ten slots
-```
-
-Do: say which code a config describes.
-
-```text
-\* PoolLeakBug.cfg: models pool.go at a1b2c3d; fails NoLeak as named.
-\* Re-read pool.go at head before citing this as a current defect.
-```
-
-## Running TLC
-
-Do:
-
-```sh
-flock "$LOCK" env JAVA_TOOL_OPTIONS=-Xmx6g scripts/run-model.sh specs/muxer
-```
-
-Don't:
-
-```sh
-make -j check &          # every config spawns a JVM at 25% of RAM
-make -j check -C ../other-models &
-go test -race ./... &
-```
-
-This exact combination exhausted 61 GB and the kernel killed the session.
-
-Do: concurrent instances each get their own directories.
-
-```sh
-run=$(mktemp -d)
-java -Xmx6g -Djava.io.tmpdir="$run/tmp" -cp tla2tools.jar tlc2.TLC \
-  -metadir "$run/states" -workers auto -config PoolSafety.cfg Pool.tla
-```
-
-Don't: two instances sharing the default temp directory. One reads the other's partial files and fails to parse at end of file; the rerun passes, and the failure looks like a flake.
+- Set two budgets per config and write them down: one for iteration, one for the full run. A config over budget is split by subject, the steps the subject does not read made atomic, before anything is added to it.
+- Prefer an exact reduction (resetting scratch state that is dead after a step, so two states become equal) to a `VIEW`, which only declares them equal.
+- A reachability probe that needs large constants reports "unreachable at this bound", with the bound; it does not report unreachable.
