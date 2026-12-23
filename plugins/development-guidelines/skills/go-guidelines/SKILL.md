@@ -11,7 +11,8 @@ description: Go coding rules for writing, refactoring or reviewing Go code - nam
 
 - The package name is part of the identifier: `cache.Store`, not `cache.CacheStore` or `CacheEntryStorageManager`.
 - A method named for a critical section replaces an inline lock, defer and closure block.
-- An exported type that moves keeps its old name through a type alias, marked `Deprecated:`.
+- Public names stay in their public package, under the same name. Never move an exported type, function, constant or variable into `internal/`, and never re-export one from there: no type alias, constant or variable copy, embedded internal type, or forwarding function.
+- Moving or renaming a public name is an API change and needs the user's yes to that name. Then change every caller in the same commit, and leave no alias behind.
 - Commands are executed (`Exec`, the shell's `exec`); effects are applied (the shell's `apply`). `eval` is not used for effects.
 - A command that feeds a port's outcome back is past tense (`Sent`, `Inserted`, `InsertFailed`); success and failure are separate commands, not a flag; the shell keeps the error value and returns it.
 - A file named for what it holds respects number: a file of many effects is `effects.go`, of many results `results.go`, of many commands `commands.go`; a file for one type takes that type's name in the singular (`shell.go`, `executor.go`).
@@ -49,6 +50,8 @@ description: Go coding rules for writing, refactoring or reviewing Go code - nam
 ## Packages and interfaces
 
 - Components live under `internal/`. A component never imports the package that assembles it, and never imports another component's concrete type (enforce).
+- Internal packages are insulated from the public API (enforce): no exported alias, field, signature, constant or variable names a type or value from an `internal/` package. An internal package that needs public data declares its own type for it, and the public package converts.
+- Imports point inward (enforce): nothing under `x/internal/`, tests included, imports `x`. Needing a type from `x` is not a reason to move it inward or into a shared package: declare the value the internal package reads.
 - The shell translates between its own types and its `internal/` subpackages' types (`blockfetch.Ports` takes a `blockfetch.Header`, not a `batches.Header`).
 - Define an interface in the package that uses it, with only the methods that package calls, for one purpose.
 - **A shell's external dependencies are its ports, the clock and logger included.** They arrive as one exported struct named `Ports` (never `Deps` or `Config`), the only dependency argument to `New`, which holds it once in a `ports` field and reaches each through it (`s.ports.Clock.Now()`). No dependency is copied into a field of its own. `Ports` and the consumer interfaces it names live in `ports.go`. Domain ports come first; system ports (`Clock`, `Logger`, the metrics `Registerer`, `Observer`) follow as a last block after a blank line. Never group the system ports into a shared struct embedded in every `Ports`: it hides which component uses which. Values that tune the component (an interval, a size) are not ports and stay separate parameters. No exported setters.

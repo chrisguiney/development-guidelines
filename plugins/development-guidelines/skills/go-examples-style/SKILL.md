@@ -46,23 +46,46 @@ func (m *Machine) turnEffects(fx []turns.Effect) []Effect
 func (m *Machine) requested(t turns.Ticket, fx []turns.Effect) []Effect
 ```
 
-#### Type aliases
+#### Public names stay public
 
-Do: a moved type keeps its old name through an alias, marked deprecated, so callers move in their own time.
+Do: the public type stays where it is. The internal package declares the value it needs, and the public package converts at the call.
+
+```go
+package store // public
+
+// Entry is one stored record.
+type Entry struct {
+	Key   string
+	Value []byte
+	Owner string
+}
+
+// Put queues e for the next flush.
+func (s *Store) Put(e Entry) {
+	s.queue.Add(flush.Record{Key: e.Key, Value: e.Value})
+}
+```
+
+```go
+package flush // store/internal/flush
+
+// Record is what a flush writes. It holds only what flush reads.
+type Record struct {
+	Key   string
+	Value []byte
+}
+```
+
+Don't: move the type under `internal/` and hand it back through the public package. The alias, the constant copy and the forwarding function each make the internal package part of the public API: its fields, methods and name can no longer change without breaking callers.
 
 ```go
 package store
 
-// Entry is the old name of entry.Entry.
-//
-// Deprecated: use entry.Entry.
-type Entry = entry.Entry
-```
+type Entry = flush.Entry // the public API is now internal/flush
 
-Don't: a defined type in place of the alias, or the old name deleted in the move. A defined type has none of the original's methods and needs a conversion at every call; a deletion breaks every caller at once.
+const MaxValue = flush.MaxValue
 
-```go
-type Entry entry.Entry // a new type, not the old one
+func NewEntry(k string) Entry { return flush.NewEntry(k) }
 ```
 
 ### Functions

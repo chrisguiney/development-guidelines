@@ -8,7 +8,7 @@ Go-specific terms used by [SKILL.md](../SKILL.md) and its examples. Language-neu
 - **`doc.go`.** The file that holds the package doc comment and the `package` clause and nothing else. Where: [Layout](../SKILL.md#layout).
 - **`handles.go`.** *House term.* The file holding a shell's handle types and their methods. Where: [Layout](../SKILL.md#layout).
 - **`ports.go`, `Ports`.** *House terms.* The file holding a shell's `Ports` struct and the consumer interfaces it names. `Ports` carries every external dependency, the clock and logger included; `New` takes it and the shell holds it once in a `ports` field. Never named `Deps` or `Config`. Where: [Packages and interfaces](../SKILL.md#packages-and-interfaces); [example](../../go-examples-interfaces/SKILL.md#ports). Refs: see *Port* in the core nomenclature.
-- **Type alias.** `type Old = pkg.New`: a second name for the same type, used to keep an exported name working after a move, marked `Deprecated:`. Where: [Naming](../SKILL.md#naming). Refs: [Go spec: Alias declarations][goalias].
+- **Type alias.** `type Old = pkg.New`: a second name for the same type. Never used to keep a name working after a move, or to expose an internal type. Where: [Naming](../SKILL.md#naming). Refs: [Go spec: Alias declarations][goalias].
 - **Interface satisfaction check.** `var _ Reader = (*File)(nil)`: a compile-time assertion that a type implements an interface, declared with the package variables. Where: [Layout](../SKILL.md#layout).
 - **Accept interfaces, return concrete types.** The Go form of consumer-declared interfaces: no `IStore`, `StoreImpl` or interface mirroring its only implementation. Where: [Packages and interfaces](../SKILL.md#packages-and-interfaces). Refs: [Go Code Review Comments: Interfaces][gocrc].
 
