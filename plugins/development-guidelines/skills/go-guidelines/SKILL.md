@@ -11,8 +11,9 @@ description: Go coding rules for writing, refactoring or reviewing Go code - nam
 
 - The package name is part of the identifier: `cache.Store`, not `cache.CacheStore` or `CacheEntryStorageManager`.
 - A method named for a critical section replaces an inline lock, defer and closure block.
-- Public names stay in their public package, under the same name. Never move an exported type, function, constant or variable into `internal/`, and never re-export one from there: no type alias, constant or variable copy, embedded internal type, or forwarding function.
-- Moving or renaming a public name is an API change and needs the user's yes to that name. Then change every caller in the same commit, and leave no alias behind.
+- A public name stays public. Never move an exported type, function, constant or variable into `internal/`, and never re-export one from there: no type alias, constant or variable copy, embedded internal type, or forwarding function.
+- A public name may move to another public package, to split up or isolate an API (`ledger.BlockEvent` to `ledger/events`). Move it in one change that updates every caller in the repository, and leave no alias or forwarding function behind. Say so in the pull request, so that callers elsewhere can update. Renaming it needs the user's yes to the new name.
+- Don't grow the public API. New code goes under `internal/`, and the public package declares its own equivalent of an internal type only where callers need one. A refactor adds no public names. A field or function that only tests use is unexported.
 - Commands are executed (`Exec`, the shell's `exec`); effects are applied (the shell's `apply`). `eval` is not used for effects.
 - A command that feeds a port's outcome back is past tense (`Sent`, `Inserted`, `InsertFailed`); success and failure are separate commands, not a flag; the shell keeps the error value and returns it.
 - A file named for what it holds respects number: a file of many effects is `effects.go`, of many results `results.go`, of many commands `commands.go`; a file for one type takes that type's name in the singular (`shell.go`, `executor.go`).
