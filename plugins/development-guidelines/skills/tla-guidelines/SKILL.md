@@ -137,6 +137,7 @@ Each formula has a header comment: prose, then tags, laid out like a javadoc blo
 - **Each value read from state or from another formula has its own line:** `@reads` for state, `@uses` for operators.
 - **Each `@local` binding and each `@next` primed variable has its own line.** For a `\E` binding, say what each field of the element means and what the choice covers.
 - **`@used-by` says where the formula is called.**
+- **A formula's header changes with it.** An edit to a formula re-reads its header in the same commit: each `@literal` bullet against the conjunct it reads, `@type`, `@param` and `@field` against the signature and the record, `@reads`, `@uses`, `@local` and `@next` against the names in the body, the prose against what the formula now means, and the `@used-by` line of every formula it starts or stops calling. A header that lists a variable as left alone, over a formula that now primes it, is false.
 - Within a group, the descriptions line up in one column.
 - **Sub-expressions get no inline comments.** Their meaning belongs in the header.
 - **Every annotation goes on its own comment line.** `@type`, every other tag, and tool annotations such as Apalache's `@type:` never share a line with code, with prose, or with another tag. A tag's description may wrap onto continuation lines, but the next tag starts a new line.
@@ -242,6 +243,7 @@ Use this skill's scripts, not a hand-written runner or whole-file reads. `script
 - Safety alone is not a design. Wherever the code exists to make something happen (a retry, a recovery ladder, a wake), a liveness property says it eventually does, with its own Bug config.
 - A config whose verdict is unchanged is evidence about the model, not the code. Say which code revision a config describes, and re-read the code before citing it as current.
 - Record states and time per config before and after any change to a spec; an unexplained drop in distinct states is a lost behaviour until an ablation or a `VIEW` comparison shows otherwise ([measuring](../tla-examples/SKILL.md#measuring)).
+- **A figure in prose is copied from a recorded run.** A state count, a depth, a number of configs or a verdict written in a README, a header, a DRIFT row or a description comes from the recorded output of the revision it describes (`check-configs --record FILE`), and says which file. Quote no state count or depth for a Bug config: its run stops at the violation, and they differ from run to run. Never type one from memory or from an earlier run. When the record changes, the prose that quotes it changes in the same commit.
 - A model one person wrote and nobody else read is unverified. Before code is built on a high-risk spec, a reviewer who did not write it reads the port mappings against the code, and says which traces and configs they did not read.
 
 ## A violation, or a suspicious pass ([details](../tla-replay/SKILL.md))

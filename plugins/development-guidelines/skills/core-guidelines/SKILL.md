@@ -31,6 +31,16 @@ A change either refactors or changes behaviour, never both; behaviour is unchang
     - what is measured for performance, before and after;
     - where it can stop halfway and still leave the code better than it found it.
 
+### Describing a change
+
+A commit message and a pull request description are part of the change, and a false statement in one is a defect in the change.
+
+- **Every statement is true of the head it describes.** Take each fact from a command run at that head: the files from the diff's file list, a count from the tool that counts, a verdict from the run. Never write one from memory of an earlier revision. A check you did not run again is reported with the revision it ran at.
+- **A sweeping statement needs the search that could refute it.** "Only this file changes", "no other caller", "every test" and "never" speak for the whole diff or the whole repository. Run the search for a counter-example first, or write the narrower thing you did check.
+- **Re-read the description after every later commit.** The revision it names, its lists and counts, and each "only" and "every" describe an earlier head until you check them again. Correct them before you ask for review.
+- **A test covers a behaviour only if it fails when the behaviour is removed.** Don't write that a test covers, pins or exercises something on the strength of its name.
+- **Say what was not run and what was not checked.** Silence reads as "passed".
+
 ### Refactor steps
 
 - **A commit either moves code unchanged or reshapes it in place, never both.**
@@ -243,9 +253,11 @@ State each function's contract as pre- and post-condition checks that run in deb
 
 - Comment why: an invariant, a non-obvious algorithm, a gotcha. Each major block of a function body carries a brief comment saying why it runs and to what end; one line where one line will do. A conditional step's comment reads "If <condition>, then <effect>, so that <goal>", and the goal names the concrete consequence, not a restated outcome. Delete comments that restate the code, label a block with what it does instead of why, or narrate history.
 - Public API gets proper doc comments.
+- **A change keeps true every sentence about the code it changes.** In the same commit, re-read the comments on and above the changed lines, the doc comment of each function, field and type whose behaviour or meaning moved, and the package documentation and README passages that describe it. Change or delete each sentence the change makes false. A comment that says what no longer happens is a defect, and a reviewer rejects it like one.
+- **After a rename or a removal, search the repository for the old name,** and change every comment, string, document and test name that still means the old thing by it. What keeps the old name on purpose stays: a deprecated name still published, a shipped migration, a changelog or other history.
 - **No walls of text.** A comment longer than four lines is split into paragraphs of one idea each, separated by a blank comment line. Where it lists cases, conditions, steps or consequences, write them as bullet points. A comment that still runs long after that is documentation: move it to the package or folder README and link to it.
 - **Link to the specification** the code implements (RFC, CIP, protocol or format spec, formal model, upstream source file), to the section, at a pinned version where the spec changes over time.
-- Don't cite an issue or pull request as a stand-in for the reason. A citation is fine in addition, for history on a problem that keeps coming back.
+- Don't cite an issue or pull request as a stand-in for the reason. A citation is fine in addition, for history on a problem that keeps coming back. A name never carries one: a test, function or file is named for the behaviour (`TestRefusalNamesThePeer`), not for the report that led to it (`TestIssue1234`).
 - Draw component structure, lock order, data flow, state machines and shell sequences as Mermaid in the folder's `README.md`, never in source comments, and change it in the same commit as the code it draws. The package documentation links to it.
 
 ## Testing
@@ -256,6 +268,9 @@ State each function's contract as pre- and post-condition checks that run in deb
 4. Remove an integration test only in the change that adds unit tests for the same behaviour, and list the pairs.
 5. **Inject time**: a clock interface and a hand-driven fake. Tests that need real goroutines run in a deterministic-time bubble where the language has one. Never sleep to synchronise.
 6. **Every invariant has a mutation that it catches**: break the guard, see the named test fail, restore. A mutation caught only by a timeout is a weak test.
+    - **So does each guard a change adds over shared state, untrusted input or an error.** Mutate each in turn: the whole `if`, then each side of an `and` or `or` alone, a `defer` replaced by a plain call at the end of the function, each error case that does more than return the error. Where removing a clause does not build, invert its condition. A named test fails each time; run only that test against each mutant, not the whole suite. A clause that no test fails without is untested, whatever a coverage report shows.
+    - **The test fails for the reason it names.** The mutation is caught by the named test's check on the outcome, or by the debug assertion paired with the invariant; not by a build error, another test's setup or another path. A test that passes both on the fix and on the mutant proves nothing.
+    - **Assert the outcome itself:** the specific error, the state afterwards, the effect returned. "It returned an error" also passes when the call fails for another reason.
 7. Fuzz every machine. A coordinator over several machines needs an input encoding that produces only enabled actions.
 8. A failing property-test run may write a failure file into the tree. A run that expects failures disables it and checks the tree after.
 9. **Where a model exists, its traces are a test corpus for the package**: exported by script, committed in projected form, replayed against the machine on every run, and regenerated when the model changes. A model invariant is also ported as a property test named for it.

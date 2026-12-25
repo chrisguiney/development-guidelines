@@ -180,6 +180,54 @@ Don't: a mutation caught only because the package timed out. Nothing names the i
 Fail-before: drop the head-of-queue check -> go test panics: test timed out after 10m
 ```
 
+Do: one mutation for each clause of a compound guard, each with the test that catches it.
+
+```text
+Fail-before: drop `p.held == 0` from the guard in Pool.finish -> TestCloseWaitsForEveryHandle fails
+Fail-before: drop `p.refusing` from the guard in Pool.finish -> TestIdlePoolStaysOpen fails
+```
+
+Don't: one mutation for the whole guard. Deleting it is caught, but that does not show that each clause is needed: one may be removable with every test passing.
+
+```text
+Fail-before: delete the guard in Pool.finish -> TestCloseWaitsForEveryHandle fails
+```
+
+Do: assert the refusal the test is named for.
+
+```go
+func TestDecodeRefusesDeepInput(t *testing.T) {
+	_, err := Decode(nested(maxDepth+1), maxDepth)
+
+	require.ErrorIs(t, err, ErrTooDeep)
+}
+```
+
+Don't: accept any error. With the depth check removed, this truncated input still fails to decode, further down and for another reason, so the test passes on the mutant.
+
+```go
+func TestDecodeRefusesDeepInput(t *testing.T) {
+	_, err := Decode(truncated(nested(maxDepth+1)), maxDepth)
+
+	require.Error(t, err)
+}
+```
+
+Do: run the mutation from an overlay, so the tree never holds it.
+
+```sh
+# drop-depth-check.json: {"Replace":{"/src/app/codec/decode.go":"/scratch/task/decode.go"}}
+go test -overlay /scratch/task/drop-depth-check.json -run 'TestDecodeRefusesDeepInput' ./codec/; echo "exit $?"
+```
+
+Read the failure: it is the named test's assertion, not a build error.
+
+Don't: mutate the file in the tree and restore it by hand. A run that stops halfway leaves the mutation in place for the next commit to pick up, and the checkout also throws away any uncommitted edit in that file.
+
+```sh
+python3 /scratch/task/drop-depth-check.py codec/decode.go && go test ./codec/; git checkout codec/decode.go
+```
+
 ## Networking tests
 
 Do:

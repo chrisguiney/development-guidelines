@@ -88,6 +88,46 @@ gofmt -l $files        # bash: two files; zsh: one file named "a.go b.go"
 set -- $spec           # zsh: $1 is the whole string
 ```
 
+Do: write a repeated prefix out. In a script file, a function holds it.
+
+```sh
+git -C /src/app log --format='%h %s' -3; git -C /src/app show 'HEAD~1:store/scan.go' | head -40
+```
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+
+show_at() { git -C /src/app show "${1}:${2}"; }
+
+show_at HEAD~1 store/scan.go
+```
+
+Don't: keep the prefix in a string, or define a function in the command. zsh takes the string as one command name, and refuses a function whose name is one of the user's aliases.
+
+```sh
+G="git -C /src/app"
+$G log -3              # zsh: no such file or directory: git -C /src/app
+g() { git -C /src/app show "$1"; }   # zsh, with an alias g: defining function based on alias `g'
+```
+
+Do: brace the name in front of a colon.
+
+```sh
+rev=origin/main
+git show "${rev}:specs/pool/Pool.tla" | head -40
+git show "${rev}:${file}" | head -40
+```
+
+Don't: leave the name bare in front of a colon. zsh reads the path's first letter as a modifier.
+
+```sh
+git show "$rev:scripts/run.sh"        # zsh: bad substitution; git never runs
+git show "$rev:specs/pool/Pool.tla"   # zsh asks git for origin/main: the commit prints, exit 0
+git show "$rev:ledger/state.go"       # zsh asks git for origin/mainedger/state.go
+git show "$rev:tests/run.sh"          # zsh asks git for mainests/run.sh
+```
+
 Do: quote a glob meant for another program, and guard one you mean to expand.
 
 ```sh
@@ -103,6 +143,18 @@ Don't: an unquoted glob that may match nothing. In zsh the command fails with `n
 ```sh
 ls CHANGELOG*
 grep -rn --include=*.md TODO .
+```
+
+Do: ask whether anything matches with `find`. No match prints nothing and is not an error.
+
+```sh
+find /scratch/task -maxdepth 1 -name 'run-*.log'
+```
+
+Don't: probe with a bare glob in a batch. zsh skips the `ls` and the `grep`, runs the `echo`, and the empty result reads as "nothing found" when nothing was searched.
+
+```sh
+ls /scratch/task/run-*.log; grep -rn --include=*.go 'Deprecated' /src/app; echo done
 ```
 
 Do: names that are not special in either shell.
@@ -158,6 +210,24 @@ Don't: hide errors, or run dependent steps after a failure.
 go build ./... 2>/dev/null; go test ./...
 ```
 
+Do: write a response to a file, and parse it only if the request succeeded.
+
+```sh
+if gh api 'repos/acme/app/pulls?state=open' > /scratch/task/pulls.json 2> /scratch/task/pulls.err; then
+  jq -r '.[].number' /scratch/task/pulls.json
+else
+  echo "request failed: exit $?"; cat /scratch/task/pulls.err
+fi
+```
+
+Don't: pipe a request into a parser. A failed request reaches the parser as empty input, or as the server's error body, which it may count without any error.
+
+```sh
+gh api 'repos/acme/app/pulls?state=open' 2>/dev/null | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))'
+# connection refused: JSONDecodeError: Expecting value: line 1 column 1 (char 0)
+# HTTP 401: prints 3, the number of keys in the error body
+```
+
 ## Long and background runs
 
 Do: bound a foreground run, and start a long one in the tool's background mode with a log.
@@ -192,6 +262,19 @@ Don't: kill it on the last line. Any earlier exit leaks it to PID 1.
 (while :; do :; done) & pid=$!
 go test -run TestUnderLoad ./store/
 kill $pid
+```
+
+Do: wait for another session's run by its pid, with a bound, and fail aloud when the bound runs out.
+
+```sh
+for _ in $(seq 20); do ps -p 4242 > /dev/null || break; sleep 5; done
+if ps -p 4242 > /dev/null; then echo 'pid 4242 still running after 100 s' >&2; exit 1; fi
+```
+
+Don't: wait on a pattern, with no bound. Typed as a command, the loop's own shell holds `run.sh`: on Linux `pgrep -f` finds it, and on Linux and macOS two such loops find each other.
+
+```sh
+while pgrep -f 'run.sh' > /dev/null; do sleep 5; done
 ```
 
 Do: read one process's full command line.
@@ -354,6 +437,7 @@ Don't: use GNU-only forms on macOS.
 
 ```sh
 sed -i 's/a/b/' f.go       # macOS: "invalid command code"
+cat -A f.go                # macOS: illegal option; use cat -vet
 grep -P '\d+' f.go         # macOS: no -P
 readlink -f ./link         # older macOS: no -f
 ```

@@ -992,6 +992,19 @@ BlockFetchQueue.cfg             pass  1,204,331 states  pass  211,880 states    
 
 Don't: accept "all configs as expected" after an optimisation without checking that each Bug config still fails on the same property. A Bug config that starts passing means the optimisation removed the behaviour the bug needs.
 
+Do: quote a figure with the record it comes from.
+
+```text
+PoolQueue.cfg passes with 211,880 distinct states at depth 31 (runs/pool.tsv, recorded at this commit).
+```
+
+Don't: a figure typed from an earlier run. The README and the record now disagree, and a reader cannot tell which run is the real one.
+
+```text
+README.md:       PoolQueue.cfg passes with 1,204,331 distinct states.
+runs/pool.tsv:   PoolQueue.cfg  pass  -  pass  211880  31  12.4  ok  ...
+```
+
 ### Expect
 
 Do: name the property a Bug config must violate, and which kind of Bug config it is.

@@ -946,6 +946,45 @@ s.mu.Unlock()
 s.tip.Publish(next)
 ```
 
+Do: change the comment in the commit that changes what it describes.
+
+```go
+// hits counts lookups answered without a fetch: from memory or
+// from the disk tier. The eviction policy reads it.
+hits uint64
+```
+
+Don't: add a case and leave the sentence it makes false. The next reader trusts the comment and tunes the memory tier on a number that now includes the disk.
+
+```go
+// hits counts lookups answered from memory.
+hits uint64
+
+func (c *Cache) readDisk(key string) (Entry, bool) {
+	entry, ok := c.disk[key]
+	if ok {
+		c.hits++
+	}
+
+	return entry, ok
+}
+```
+
+Do: after a rename, search for the old name in any case and inside longer names, and read every hit. Change each one that means the renamed thing; another type's method of the same name stays.
+
+```sh
+git grep -n -i 'flush' -- .
+```
+
+Don't: rename the definition and its callers only. The compiler checks those; it does not check the doc comment, the log text or the test name.
+
+```go
+// Flush writes the queued batches to the sink.
+func (w *Writer) Drain(ctx context.Context) error { ... }
+
+func TestFlushTwice(t *testing.T) { ... }
+```
+
 ### Long comments
 
 Do: past four lines, one idea per paragraph, and the cases as bullets.

@@ -177,6 +177,7 @@ Traces:
 - `defer goleak.VerifyNone(t)` (or the project's leak check) in each component test.
 - No test-only access to unexported state: no `reflect`, `unsafe` or `go:linkname` to read another package's fields, and no exported backdoor that only tests call. Read what the test needs through the real read surface (a View or accessor that production code also uses), assert on observable effects, or move the test into the owning package.
 - Each machine gets a table test per input, a `pgregory.net/rapid` state-machine test against a small reference model in the test, and a native fuzz target whose seed corpus emits every effect at least once.
-- Never commit a mutation proof's mutation.
+- Never commit a mutation proof's mutation. `go test -overlay <file.json>` builds the test with a mutated copy of a source file and leaves the tree untouched; the JSON is `{"Replace":{"<file in the tree>":"<mutated copy>"}}`. It does not change a file that a test reads while it runs.
+- Assert an error with `require.ErrorIs` or `require.ErrorAs`, or with `require.ErrorContains` where there is no sentinel. `require.Error` alone is for a call with one way to fail.
 - A run that expects rapid failures passes `-rapid.nofailfile`, then checks `git status`: a failing rapid test otherwise writes a file under `testdata/rapid/`.
 - Listen on `127.0.0.1:0`, pass the `net.Listener` to the code under test, dial `ln.Addr().String()`. `httptest.NewServer` for HTTP.

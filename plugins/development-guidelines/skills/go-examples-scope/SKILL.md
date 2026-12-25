@@ -41,6 +41,26 @@ Don't: the same fix with the function rewritten around it.
 +}
 ```
 
+Do: a pull request description whose statements each come from a command run at the head it names.
+
+```text
+fix(store): stop the scan at the page limit
+
+Head 4c1d2e7. Files changed (git diff --name-only main...HEAD): store/scan.go, store/scan_test.go.
+Fail-before: drop the limit check in Scan -> TestScanStopsAtLimit fails
+Checks at 4c1d2e7: go vet ./store/ and go test -race ./store/ pass.
+Not run: the benchmarks.
+```
+
+Don't: statements left over from an earlier push, and sweeping ones nobody checked.
+
+```text
+Head 9ab01f3.                              (two commits behind the branch)
+Only store/scan.go changes.                (the last commit also edits store/cache.go)
+The tests cover the new limit check.       (no test fails when the check is removed)
+All checks pass.                           (run at 9ab01f3; the race job was never run)
+```
+
 Do: a reviewed plan, then small steps that each land green.
 
 ```text
