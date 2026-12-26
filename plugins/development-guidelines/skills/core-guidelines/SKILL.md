@@ -111,6 +111,9 @@ A cap that blocks a change says the unit does too much: factor the behaviour out
 
 ## Structure
 
+- **Take the simplest form that meets the need.** Use the standard library's call as it comes. Code that goes around it, or does by hand what it already does, needs a named reader, caller or requirement that fails without it.
+    - A difference is not a harm. "The keys would be sorted" or "it would allocate" says what changes, not who is worse off.
+    - When a requirement forces the extra code and nobody can say who needs it, question the requirement first.
 - Low coupling, high cohesion: each component has one obvious responsibility and reaches others only through narrow interfaces declared by the consumer.
 - **A package's API is its own.** Nothing a package exports (a signature, a struct field, a returned value, an embedded type) names a type from one of its internal packages, even when the package is itself internal. Declare the package's own type and translate at the boundary.
 - A type's fields are all exported (plain data, no behaviour) or all unexported (behaviour through methods), never mixed.
@@ -252,6 +255,7 @@ State each function's contract as pre- and post-condition checks that run in deb
 ## Comments and documentation
 
 - Comment why: an invariant, a non-obvious algorithm, a gotcha. Each major block of a function body carries a brief comment saying why it runs and to what end; one line where one line will do. A conditional step's comment reads "If <condition>, then <effect>, so that <goal>", and the goal names the concrete consequence, not a restated outcome. Delete comments that restate the code, label a block with what it does instead of why, or narrate history.
+- **A comment on code that takes the longer way names who needs it and what goes wrong without it,** in one line: "The panel lists the hosts in key order, so a random order would move them at each refresh". If that line can't be written, take the simple form, and no comment is needed.
 - Public API gets proper doc comments.
 - **A change keeps true every sentence about the code it changes.** In the same commit, re-read the comments on and above the changed lines, the doc comment of each function, field and type whose behaviour or meaning moved, and the package documentation and README passages that describe it. Change or delete each sentence the change makes false. A comment that says what no longer happens is a defect, and a reviewer rejects it like one.
 - **After a rename or a removal, search the repository for the old name,** and change every comment, string, document and test name that still means the old thing by it. What keeps the old name on purpose stays: a deprecated name still published, a shipped migration, a changelog or other history.

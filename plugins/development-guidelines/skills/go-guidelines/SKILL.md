@@ -60,6 +60,10 @@ description: Go coding rules for writing, refactoring or reviewing Go code - nam
 - **Accept interfaces, return concrete types.** No `IStore`, `StoreInterface` or `StoreImpl`; no interface mirroring a struct; no interface declared next to its only implementation "for mocking".
 - An interface in an exported signature is exported and documented. Name single-method interfaces for the method (`Reader`, `Committer`), or a role noun where the `-er` form reads badly (`Sink`, `Source`); never `-erer`.
 - Add an interface when a second implementation or a test fake needs it, not in advance.
+- **New JSON code uses `encoding/json/v2`** in a module whose `go` line is 1.27 or later, in one `Marshal` or `Unmarshal` of a typed value or a map. Never put JSON together from strings or a buffer. An older module keeps `encoding/json`, and moving existing code over is a change of its own. Where v2 differs:
+    - a nil slice or map is written as `[]` or `{}`, so no code is needed to make it non-nil;
+    - a map's keys come in no fixed order. Pass `json.Deterministic(true)` when a reader, a diff or a test sees the order;
+    - text that isn't valid UTF-8 and a repeated name are errors, and names match by exact case.
 - **Reserve `reflect` for serialization and deserialization:** encoders, decoders and the struct-tag machinery behind them. Elsewhere it is allowed but a last resort. Prefer an interface, a type switch over a sealed set, generics, or code generation.
 
 ## Errors

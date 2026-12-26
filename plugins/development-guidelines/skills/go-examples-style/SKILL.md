@@ -985,6 +985,47 @@ func (w *Writer) Drain(ctx context.Context) error { ... }
 func TestFlushTwice(t *testing.T) { ... }
 ```
 
+### The simple form
+
+Do: use the call as it comes. A comment gives the reason only for the option that needs one.
+
+```go
+func Encode(hosts map[string]Reading) ([]byte, error) {
+	// The panel lists the hosts in key order, so a random order would move them
+	// at each refresh.
+	return json.Marshal(hosts, json.Deterministic(true))
+}
+```
+
+Don't: do the encoder's work by hand, with a comment that names a difference and no harm.
+
+```go
+func Encode(hosts map[string]Reading) ([]byte, error) {
+	var out bytes.Buffer
+
+	// The object is put together by hand, since a map would be written with its
+	// keys sorted.
+	out.WriteByte('{')
+
+	for i, name := range order {
+		entry, err := json.Marshal(hosts[name])
+		if err != nil {
+			return nil, fmt.Errorf("encode %s: %w", name, err)
+		}
+
+		if i > 0 {
+			out.WriteByte(',')
+		}
+
+		fmt.Fprintf(&out, "%q:%s", name, entry)
+	}
+
+	out.WriteByte('}')
+
+	return out.Bytes(), nil
+}
+```
+
 ### Long comments
 
 Do: past four lines, one idea per paragraph, and the cases as bullets.
